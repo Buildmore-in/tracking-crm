@@ -32,6 +32,18 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# sdk build output
+/sdk/dist
+
+# supabase local temp & CLI state
+/supabase/.temp/
+
+# firebase / service account credentials
+*firebase-adminsdk*.json
+*service-account*.json
+*.log
 
 # vercel
 .vercel

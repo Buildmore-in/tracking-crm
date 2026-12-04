@@ -1,0 +1,2 @@
+-- Seed data placeholder for local development.
+-- Production analytics must never contain fabricated records.

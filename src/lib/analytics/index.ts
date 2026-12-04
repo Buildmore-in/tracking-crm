@@ -1,0 +1,2 @@
+export const DEFAULT_ABANDONMENT_WINDOW_MINUTES = 30;
+export const DEFAULT_CURRENCY = "INR";

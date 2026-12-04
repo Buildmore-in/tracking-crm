@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BuildMore Customer Behaviour CRM
 
-## Getting Started
+Production-ready customer behaviour tracking, journey visualization, cart & checkout abandonment monitoring, and near real-time analytics CRM for **BuildMore.in**.
 
-First, run the development server:
+## Architecture Overview
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```text
+BuildMore.in (React + Vite + Firebase)
+  └─> @buildmore/behaviour-sdk
+        └─> Next.js Tracking API (Zod + Rate Limit + CORS)
+              └─> Supabase PostgreSQL (RLS + Deduplication)
+                    └─> Supabase Realtime
+                          └─> BuildMore CRM Dashboard (Next.js App Router)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Independent from BuildMore.in**: Tracking failures or CRM downtime never block browsing, cart operations, checkout, or payments.
+- **Privacy-Safe**: No passwords, OTPs, card numbers, CVVs, or full addresses are collected.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tech Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Frontend**: Next.js (App Router), React, TypeScript, Tailwind CSS, shadcn/ui, Recharts, Lucide Icons
+- **Backend**: Next.js Route Handlers (Node.js runtime), Zod validation, Firebase Admin SDK
+- **Database & Realtime**: Supabase PostgreSQL, Supabase Auth, Supabase Realtime, Row Level Security
+- **Tracking SDK**: `@buildmore/behaviour-sdk` (TypeScript, standalone browser bundle)
+- **Deployment**: Vercel + Supabase + Private GitHub Repository
 
-## Learn More
+## Local Development
 
-To learn more about Next.js, take a look at the following resources:
+1. Copy `.env.example` to `.env.local` and fill in your Supabase and Firebase credentials.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+4. Verify types, linting, and production build:
+   ```bash
+   npm run typecheck
+   npm run lint
+   npm run build
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Documentation
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Architecture](docs/architecture.md)
+- [SDK Installation](docs/sdk-installation.md)
+- [API Reference](docs/api-reference.md)
+- [Deployment Guide](docs/deployment.md)

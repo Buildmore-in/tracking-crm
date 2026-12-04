@@ -1,0 +1,321 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  CreditCard,
+  Eye,
+  IndianRupee,
+  RefreshCw,
+  ShoppingBag,
+  ShoppingCart,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/ui/page-header";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/ui/states";
+import {
+  VisitorDetailDrawer,
+  type LiveVisitorRow,
+} from "@/components/visitors/visitor-detail-drawer";
+
+interface DashboardSummary {
+  activeVisitors: number;
+  visitorsToday: number;
+  sessionsToday: number;
+  pageViewsToday: number;
+  activeCarts: number;
+  checkoutSessions: number;
+  ordersToday: number;
+  revenueToday: number;
+  conversionRate: number;
+  computedAt: string;
+}
+
+const FILTERS = [
+  { id: "all", label: "All Visitors" },
+  { id: "anonymous", label: "Anonymous" },
+  { id: "authenticated", label: "Logged-in Customers" },
+  { id: "active_carts", label: "Active Carts" },
+  { id: "checkout", label: "Checkout Visitors" },
+  { id: "abandoned_carts", label: "Abandoned Carts" },
+  { id: "converted", label: "Converted" },
+];
+
+function formatDuration(startedAt: string, lastActivityAt: string): string {
+  const diffSec = Math.max(
+    0,
+    Math.floor((new Date(lastActivityAt).getTime() - new Date(startedAt).getTime()) / 1000)
+  );
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+}
+
+export function LiveDashboard() {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [visitors, setVisitors] = useState<LiveVisitorRow[]>([]);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedVisitor, setSelectedVisitor] = useState<LiveVisitorRow | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [summaryRes, visitorsRes] = await Promise.all([
+        fetch("/api/analytics/summary"),
+        fetch(`/api/visitors?filter=${encodeURIComponent(filter)}&limit=100`),
+      ]);
+      if (!summaryRes.ok || !visitorsRes.ok) {
+        const errPayload = await summaryRes.json().catch(() => ({}));
+        setError(errPayload.error ?? "Unable to load live analytics.");
+        return;
+      }
+      const summaryData = await summaryRes.json();
+      const visitorsData = await visitorsRes.json();
+      setSummary(summaryData);
+      setVisitors(visitorsData.visitors ?? []);
+      setError(null);
+    } catch {
+      setError("Network error loading dashboard data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchData]);
+
+  // Subscribe to Supabase Realtime updates so the dashboard updates automatically
+  useEffect(() => {
+    let channel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>["channel"]> | null =
+      null;
+    try {
+      const supabase = createSupabaseBrowserClient();
+      channel = supabase
+        .channel("crm-live-dashboard")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "visitor_sessions" },
+          () => void fetchData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "behaviour_events" },
+          () => void fetchData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "cart_snapshots" },
+          () => void fetchData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "checkout_sessions" },
+          () => void fetchData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "orders" },
+          () => void fetchData()
+        )
+        .subscribe();
+    } catch {
+      // Fallback to manual refresh if Realtime channel cannot connect
+    }
+
+    return () => {
+      if (channel) {
+        try {
+          createSupabaseBrowserClient().removeChannel(channel);
+        } catch {
+          // Ignore
+        }
+      }
+    };
+  }, [fetchData]);
+
+  const filteredVisitors = visitors.filter((v) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      v.visitor_id.toLowerCase().includes(q) ||
+      (v.customer_name ?? "").toLowerCase().includes(q) ||
+      (v.current_page ?? "").toLowerCase().includes(q) ||
+      (v.source ?? "").toLowerCase().includes(q)
+    );
+  });
+
+  const kpis = [
+    { label: "Active Visitors", value: summary?.activeVisitors ?? 0, icon: Users, highlight: true },
+    { label: "Visitors Today", value: summary?.visitorsToday ?? 0, icon: Activity },
+    { label: "Sessions Today", value: summary?.sessionsToday ?? 0, icon: Activity },
+    { label: "Page Views Today", value: summary?.pageViewsToday ?? 0, icon: Eye },
+    { label: "Active Carts", value: summary?.activeCarts ?? 0, icon: ShoppingCart },
+    { label: "Checkout Sessions", value: summary?.checkoutSessions ?? 0, icon: CreditCard },
+    { label: "Orders Today", value: summary?.ordersToday ?? 0, icon: ShoppingBag },
+    {
+      label: "Revenue Today",
+      value: `₹${(summary?.revenueToday ?? 0).toLocaleString("en-IN")}`,
+      icon: IndianRupee,
+      highlight: true,
+    },
+    { label: "Conversion Rate", value: `${summary?.conversionRate ?? 0}%`, icon: TrendingUp },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Dashboard"
+        description="Customer behaviour overview and visitor activity on BuildMore.in."
+        actions={
+          <Button variant="outline" size="sm" onClick={() => void fetchData()} className="gap-2">
+            <RefreshCw className="h-3.5 w-3.5" />
+            Sync Now
+          </Button>
+        }
+      />
+
+      {error && <ErrorBanner message={error} />}
+
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {kpis.map((kpi) => (
+          <KpiCard
+            key={kpi.label}
+            label={kpi.label}
+            value={kpi.value}
+            icon={kpi.icon}
+            highlight={kpi.highlight}
+            loading={loading}
+          />
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle>Live Visitor Activity ({filteredVisitors.length})</CardTitle>
+            <Input
+              type="search"
+              placeholder="Search visitor ID, customer, page, source..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full sm:w-72"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {FILTERS.map((f) => (
+              <Button
+                key={f.id}
+                size="sm"
+                variant={filter === f.id ? "default" : "outline"}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label}
+              </Button>
+            ))}
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          {loading ? (
+            <LoadingSkeleton rows={6} />
+          ) : filteredVisitors.length === 0 ? (
+            <EmptyState
+              title="No matching visitor sessions"
+              description={
+                search.trim()
+                  ? "Try clearing your search query or switching visitor filters."
+                  : "Recorded visitor activity from BuildMore.in will appear here automatically."
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="h-10 border-b border-border text-muted-foreground">
+                    <th className="py-2 pr-3 font-medium">Visitor ID</th>
+                    <th className="py-2 pr-3 font-medium">Customer</th>
+                    <th className="py-2 pr-3 font-medium">Current Page</th>
+                    <th className="py-2 pr-3 font-medium">Activity</th>
+                    <th className="py-2 pr-3 font-medium">Device</th>
+                    <th className="py-2 pr-3 font-medium">Source</th>
+                    <th className="py-2 pr-3 font-medium text-right">Duration</th>
+                    <th className="py-2 pr-3 font-medium text-right">Cart Value</th>
+                    <th className="py-2 font-medium text-right">Last Activity</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredVisitors.map((v) => (
+                    <tr
+                      key={v.session_id}
+                      onClick={() => setSelectedVisitor(v)}
+                      className="h-12 cursor-pointer hover:bg-secondary/40 transition-colors"
+                    >
+                      <td
+                        className="py-2.5 pr-3 font-mono text-foreground max-w-[140px] truncate"
+                        title={v.visitor_id}
+                      >
+                        {v.visitor_id}
+                      </td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                        {v.customer_name ? (
+                          <span className="font-medium text-emerald-400">{v.customer_name}</span>
+                        ) : v.firebase_uid ? (
+                          <Badge variant="success">Verified</Badge>
+                        ) : (
+                          <span className="text-muted-foreground">Anonymous</span>
+                        )}
+                      </td>
+                      <td
+                        className="py-2.5 pr-3 max-w-[200px] truncate text-foreground"
+                        title={v.current_page ?? "/"}
+                      >
+                        {v.current_page ?? "/"}
+                      </td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <Badge variant="outline">{v.current_activity ?? "browsing"}</Badge>
+                      </td>
+                      <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
+                        {v.device_type ?? "desktop"}
+                      </td>
+                      <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
+                        {v.source ?? "direct"}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                        {formatDuration(v.started_at, v.last_activity_at)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums font-medium text-primary whitespace-nowrap">
+                        ₹{v.cart_value.toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                        {new Date(v.last_activity_at).toLocaleTimeString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <VisitorDetailDrawer
+        visitor={selectedVisitor}
+        onClose={() => setSelectedVisitor(null)}
+      />
+    </div>
+  );
+}
