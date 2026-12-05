@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -582,6 +582,7 @@ export type Database = {
           created_at: string
           customer_email: string | null
           customer_name: string | null
+          customer_phone: string | null
           firebase_uid: string | null
           first_seen_at: string
           id: string
@@ -598,6 +599,7 @@ export type Database = {
           created_at?: string
           customer_email?: string | null
           customer_name?: string | null
+          customer_phone?: string | null
           firebase_uid?: string | null
           first_seen_at?: string
           id?: string
@@ -613,6 +615,7 @@ export type Database = {
           created_at?: string
           customer_email?: string | null
           customer_name?: string | null
+          customer_phone?: string | null
           firebase_uid?: string | null
           first_seen_at?: string
           id?: string

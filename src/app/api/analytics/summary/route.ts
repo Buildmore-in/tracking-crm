@@ -23,6 +23,7 @@ export async function GET() {
     activeVisitorsRes,
     sessionsTodayRes,
     pageViewsTodayRes,
+    authEventsTodayRes,
     activeCartsRes,
     checkoutSessionsRes,
     paymentAttemptsTodayRes,
@@ -35,12 +36,17 @@ export async function GET() {
       .is("ended_at", null),
     supabase
       .from("visitor_sessions")
-      .select("visitor_id, session_id")
+      .select("visitor_id, session_id, customer_id")
       .gte("started_at", dayStart),
     supabase
       .from("behaviour_events")
       .select("id", { count: "exact", head: true })
       .eq("event_name", "page_view")
+      .gte("occurred_at", dayStart),
+    supabase
+      .from("behaviour_events")
+      .select("session_id")
+      .eq("event_name", "authenticated")
       .gte("occurred_at", dayStart),
     supabase
       .from("cart_snapshots")
@@ -67,6 +73,11 @@ export async function GET() {
   const sessionsToday = sessionsTodayRes.data?.length ?? 0;
   const visitorsToday = new Set((sessionsTodayRes.data ?? []).map((r) => r.visitor_id)).size;
   const pageViewsToday = pageViewsTodayRes.count ?? 0;
+  const loginSessionIds = new Set<string>([
+    ...(sessionsTodayRes.data ?? []).filter((s) => Boolean(s.customer_id)).map((s) => s.session_id),
+    ...(authEventsTodayRes.data ?? []).map((e) => e.session_id),
+  ]);
+  const totalLoginsToday = loginSessionIds.size;
   const activeCarts = activeCartsRes.count ?? 0;
   const checkoutSessions = checkoutSessionsRes.count ?? 0;
 
@@ -101,6 +112,7 @@ export async function GET() {
     visitorsToday,
     sessionsToday,
     pageViewsToday,
+    totalLoginsToday,
     activeCarts,
     checkoutSessions,
     ordersToday,

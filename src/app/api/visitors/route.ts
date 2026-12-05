@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       visitorIds.length
         ? supabase
             .from("visitor_profiles")
-            .select("visitor_id, firebase_uid, customer_name, customer_email, total_orders, total_revenue")
+            .select("visitor_id, firebase_uid, customer_name, customer_email, customer_phone, total_orders, total_revenue")
             .in("visitor_id", visitorIds)
         : Promise.resolve({ data: [] }),
       sessionIds.length
@@ -82,6 +82,7 @@ export async function GET(request: Request) {
       ...s,
       customer_name: profile?.customer_name ?? null,
       customer_email: profile?.customer_email ?? null,
+      customer_phone: profile?.customer_phone ?? null,
       firebase_uid: profile?.firebase_uid ?? s.customer_id,
       cart_value: Number(cart?.cart_value ?? 0),
       cart_item_count: cart?.item_count ?? 0,

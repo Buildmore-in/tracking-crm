@@ -10,6 +10,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   TrendingUp,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -32,6 +33,7 @@ interface DashboardSummary {
   visitorsToday: number;
   sessionsToday: number;
   pageViewsToday: number;
+  totalLoginsToday: number;
   activeCarts: number;
   checkoutSessions: number;
   ordersToday: number;
@@ -235,6 +237,7 @@ export function LiveDashboard() {
     { label: "Visitors Today", value: summary?.visitorsToday ?? 0, icon: Activity },
     { label: "Sessions Today", value: summary?.sessionsToday ?? 0, icon: Activity },
     { label: "Page Views Today", value: summary?.pageViewsToday ?? 0, icon: Eye },
+    { label: "Total Logins Today", value: summary?.totalLoginsToday ?? 0, icon: UserCheck },
     { label: "Active Carts", value: summary?.activeCarts ?? 0, icon: ShoppingCart },
     { label: "Checkout Sessions", value: summary?.checkoutSessions ?? 0, icon: CreditCard },
     { label: "Orders Today", value: summary?.ordersToday ?? 0, icon: ShoppingBag },

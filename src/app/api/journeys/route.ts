@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const { data: profile } = visitorId
       ? await supabase
           .from("visitor_profiles")
-          .select("visitor_id, firebase_uid, customer_name, customer_email")
+          .select("visitor_id, firebase_uid, customer_name, customer_email, customer_phone")
           .eq("visitor_id", visitorId)
           .maybeSingle()
       : { data: null };
@@ -114,7 +114,7 @@ export async function GET(request: Request) {
         .from("visitor_profiles")
         .select("visitor_id")
         .or(
-          `visitor_id.ilike.%${safeQ}%,customer_name.ilike.%${safeQ}%,customer_email.ilike.%${safeQ}%,firebase_uid.ilike.%${safeQ}%`
+          `visitor_id.ilike.%${safeQ}%,customer_name.ilike.%${safeQ}%,customer_email.ilike.%${safeQ}%,customer_phone.ilike.%${safeQ}%,firebase_uid.ilike.%${safeQ}%`
         )
         .limit(200);
       matchingProfileVisitorIds = (matchedProfiles ?? []).map((p) => p.visitor_id);
@@ -164,7 +164,7 @@ export async function GET(request: Request) {
     visitorIds.length
       ? supabase
           .from("visitor_profiles")
-          .select("visitor_id, firebase_uid, customer_name, customer_email")
+          .select("visitor_id, firebase_uid, customer_name, customer_email, customer_phone")
           .in("visitor_id", visitorIds)
       : Promise.resolve({ data: [] }),
     sessionIds.length
@@ -218,6 +218,7 @@ export async function GET(request: Request) {
       ...j,
       customer_name: p?.customer_name ?? null,
       customer_email: p?.customer_email ?? null,
+      customer_phone: p?.customer_phone ?? null,
       firebase_uid: p?.firebase_uid ?? j.customer_id,
       visited_pages: visitedPages,
       event_names: Array.from(eventNames),
