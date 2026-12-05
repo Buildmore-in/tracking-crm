@@ -5,9 +5,17 @@ export interface SessionContext {
 
 export interface TrafficMetadata {
   referrer?: string;
+  landing_page?: string;
   source?: string;
   medium?: string;
   campaign?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
   device_type: string;
   browser: string;
   operating_system: string;
@@ -16,7 +24,19 @@ export interface TrafficMetadata {
 const VISITOR_KEY = "bm_crm_visitor_id";
 const SESSION_KEY = "bm_crm_session_id";
 const SESSION_TS_KEY = "bm_crm_session_ts";
+const TRAFFIC_META_KEY = "bm_crm_traffic_meta";
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+
+const AD_INFRA_HOSTS = [
+  "safeframe.googlesyndication.com",
+  "googlesyndication.com",
+  "doubleclick.net",
+  "googleadservices.com",
+  "googletagmanager.com",
+  "google-analytics.com",
+  "ampproject.org",
+  "adservice.google",
+];
 
 export function generateId(prefix = "bm"): string {
   try {
@@ -72,10 +92,17 @@ export function resetSessionStorage(): void {
     if (typeof window !== "undefined") {
       window.sessionStorage.removeItem(SESSION_KEY);
       window.sessionStorage.removeItem(SESSION_TS_KEY);
+      window.sessionStorage.removeItem(TRAFFIC_META_KEY);
     }
   } catch {
     // Ignore
   }
+}
+
+function isSameSiteHost(refHost: string, currentHost: string): boolean {
+  const normRef = refHost.replace(/^www\./, "").toLowerCase();
+  const normCurr = currentHost.replace(/^www\./, "").toLowerCase();
+  return Boolean(normRef && normCurr && (normRef === normCurr || normRef.endsWith(`.${normCurr}`)));
 }
 
 export function detectTrafficMetadata(): TrafficMetadata {
@@ -84,26 +111,97 @@ export function detectTrafficMetadata(): TrafficMetadata {
   }
 
   const params = new URLSearchParams(window.location.search);
-  const referrer = document.referrer || undefined;
-  let source = params.get("utm_source") || undefined;
-  let medium = params.get("utm_medium") || undefined;
-  const campaign = params.get("utm_campaign") || undefined;
+  const landing_page = window.location.pathname + window.location.search;
+  const rawReferrer = document.referrer || undefined;
 
-  if (!source && referrer) {
+  const utm_source = params.get("utm_source") || undefined;
+  const utm_medium = params.get("utm_medium") || undefined;
+  const utm_campaign = params.get("utm_campaign") || undefined;
+  const gclid = params.get("gclid") || undefined;
+  const gbraid = params.get("gbraid") || undefined;
+  const wbraid = params.get("wbraid") || undefined;
+  const gadCampaignId = params.get("gad_campaignid") || undefined;
+  const fbclid = params.get("fbclid") || undefined;
+
+  const hasCurrentAttribution = Boolean(
+    utm_source || utm_medium || utm_campaign || gclid || gbraid || wbraid || fbclid
+  );
+
+  // Preserve initial session attribution across in-session reloads/navigations unless new campaign params arrive
+  if (!hasCurrentAttribution) {
     try {
-      const refHost = new URL(referrer).hostname.toLowerCase();
-      if (refHost.includes("google.")) {
+      const cached = window.sessionStorage.getItem(TRAFFIC_META_KEY);
+      if (cached) {
+        return JSON.parse(cached) as TrafficMetadata;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  let referrer = rawReferrer;
+  let refHost = "";
+  if (rawReferrer) {
+    try {
+      refHost = new URL(rawReferrer).hostname.toLowerCase();
+      if (isSameSiteHost(refHost, window.location.hostname)) {
+        referrer = undefined;
+        refHost = "";
+      }
+    } catch {
+      referrer = undefined;
+    }
+  }
+
+  let source = utm_source;
+  let medium = utm_medium;
+  const campaign = utm_campaign || gadCampaignId;
+
+  if (!source) {
+    if (gclid || gbraid || wbraid) {
+      source = "google_ads";
+      medium = medium || "cpc";
+    } else if (fbclid) {
+      if (refHost.includes("instagram.")) {
+        source = "instagram";
+      } else if (refHost.includes("facebook.") || refHost.includes("fb.")) {
+        source = "facebook";
+      } else {
+        source = "meta_ads";
+      }
+      medium = medium || "paidsocial";
+    } else if (refHost) {
+      if (AD_INFRA_HOSTS.some((d) => refHost.includes(d))) {
+        source = "other";
+        medium = medium || "unclassified";
+      } else if (refHost.includes("google.")) {
         source = "google";
         medium = medium || "organic";
-      } else if (refHost.includes("facebook.") || refHost.includes("instagram.")) {
-        source = "meta";
+      } else if (refHost.includes("bing.")) {
+        source = "bing";
+        medium = medium || "organic";
+      } else if (refHost.includes("yahoo.")) {
+        source = "yahoo";
+        medium = medium || "organic";
+      } else if (refHost.includes("duckduckgo.")) {
+        source = "duckduckgo";
+        medium = medium || "organic";
+      } else if (refHost.includes("ecosia.") || refHost.includes("baidu.")) {
+        source = refHost;
+        medium = medium || "organic";
+      } else if (refHost.includes("instagram.")) {
+        source = "instagram";
         medium = medium || "social";
-      } else if (refHost !== window.location.hostname.toLowerCase()) {
+      } else if (refHost.includes("facebook.") || refHost.includes("fb.")) {
+        source = "facebook";
+        medium = medium || "social";
+      } else if (refHost.includes("whatsapp.com") || refHost.includes("wa.me")) {
+        source = "whatsapp";
+        medium = medium || "social";
+      } else {
         source = refHost;
         medium = medium || "referral";
       }
-    } catch {
-      // Ignore malformed referrer
     }
   }
 
@@ -141,13 +239,29 @@ export function detectTrafficMetadata(): TrafficMetadata {
             ? "Linux"
             : "Other";
 
-  return {
+  const meta: TrafficMetadata = {
     referrer,
+    landing_page,
     source,
     medium,
     campaign,
+    utm_source,
+    utm_medium,
+    utm_campaign,
+    gclid,
+    gbraid,
+    wbraid,
+    fbclid,
     device_type,
     browser,
     operating_system,
   };
+
+  try {
+    window.sessionStorage.setItem(TRAFFIC_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage errors
+  }
+
+  return meta;
 }

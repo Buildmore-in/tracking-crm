@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedAdmin } from "@/lib/security/auth";
 import { createSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { resolveDateWindow } from "@/lib/analytics/journey-filters";
 
 export async function GET() {
   const admin = await getAuthenticatedAdmin();
@@ -15,7 +16,8 @@ export async function GET() {
   const supabase = createSupabaseAdminClient();
   const now = new Date();
   const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
-  const startOfDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const { startIso: startOfDay } = resolveDateWindow({ dateRange: "today" });
+  const dayStart = startOfDay ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
 
   const [
     activeVisitorsRes,
@@ -23,6 +25,7 @@ export async function GET() {
     pageViewsTodayRes,
     activeCartsRes,
     checkoutSessionsRes,
+    paymentAttemptsTodayRes,
     ordersTodayRes,
   ] = await Promise.all([
     supabase
@@ -33,12 +36,12 @@ export async function GET() {
     supabase
       .from("visitor_sessions")
       .select("visitor_id, session_id")
-      .gte("started_at", startOfDay),
+      .gte("started_at", dayStart),
     supabase
       .from("behaviour_events")
       .select("id", { count: "exact", head: true })
       .eq("event_name", "page_view")
-      .gte("occurred_at", startOfDay),
+      .gte("occurred_at", dayStart),
     supabase
       .from("cart_snapshots")
       .select("id", { count: "exact", head: true })
@@ -49,9 +52,15 @@ export async function GET() {
       .select("id", { count: "exact", head: true })
       .in("checkout_status", ["in_progress", "payment_attempted"]),
     supabase
+      .from("payment_attempts")
+      .select("attempt_id, external_order_id, payment_status, amount, refunded_amount")
+      .in("payment_status", ["successful", "partially_refunded"])
+      .gte("created_at", dayStart),
+    supabase
       .from("orders")
-      .select("order_value")
-      .gte("confirmed_at", startOfDay),
+      .select("external_order_id, order_value, payment_status")
+      .in("payment_status", ["paid", "captured"])
+      .gte("confirmed_at", dayStart),
   ]);
 
   const activeVisitors = new Set((activeVisitorsRes.data ?? []).map((r) => r.visitor_id)).size;
@@ -60,11 +69,30 @@ export async function GET() {
   const pageViewsToday = pageViewsTodayRes.count ?? 0;
   const activeCarts = activeCartsRes.count ?? 0;
   const checkoutSessions = checkoutSessionsRes.count ?? 0;
-  const ordersToday = ordersTodayRes.data?.length ?? 0;
-  const revenueToday = (ordersTodayRes.data ?? []).reduce(
-    (sum, o) => sum + Number(o.order_value ?? 0),
-    0
-  );
+
+  // Deduplicate verified paid orders across payment_attempts and orders fallback
+  const paidOrderIds = new Set<string>();
+  const seenAttempts = new Set<string>();
+  let revenueToday = 0;
+
+  for (const p of paymentAttemptsTodayRes.data ?? []) {
+    if (seenAttempts.has(p.attempt_id)) continue;
+    seenAttempts.add(p.attempt_id);
+    paidOrderIds.add(p.external_order_id);
+    if (p.payment_status === "successful") {
+      revenueToday += Number(p.amount ?? 0);
+    } else if (p.payment_status === "partially_refunded") {
+      revenueToday += Math.max(0, Number(p.amount ?? 0) - Number(p.refunded_amount ?? 0));
+    }
+  }
+
+  for (const o of ordersTodayRes.data ?? []) {
+    if (paidOrderIds.has(o.external_order_id)) continue;
+    paidOrderIds.add(o.external_order_id);
+    revenueToday += Number(o.order_value ?? 0);
+  }
+
+  const ordersToday = paidOrderIds.size;
   const conversionRate =
     sessionsToday > 0 ? Number(((ordersToday / sessionsToday) * 100).toFixed(2)) : 0;
 
@@ -76,7 +104,7 @@ export async function GET() {
     activeCarts,
     checkoutSessions,
     ordersToday,
-    revenueToday,
+    revenueToday: Number(revenueToday.toFixed(2)),
     conversionRate,
     computedAt: now.toISOString(),
   });

@@ -123,7 +123,9 @@ export async function POST(request: Request) {
   }
 
   for (const [sessionId, count] of insertedCountBySession.entries()) {
-    const lastEvt = [...events].reverse().find((e) => e.session_id === sessionId);
+    const sessionEvents = events.filter((e) => e.session_id === sessionId);
+    const lastEvt = sessionEvents[sessionEvents.length - 1];
+    const endedEvt = [...sessionEvents].reverse().find((e) => e.event_name === "session_ended");
     const { data: journey } = await supabase
       .from("customer_journeys")
       .select("total_events, created_at")
@@ -143,6 +145,14 @@ export async function POST(request: Request) {
         updated_at: now,
       })
       .eq("session_id", sessionId);
+
+    if (endedEvt) {
+      await supabase
+        .from("visitor_sessions")
+        .update({ ended_at: endedEvt.occurred_at ?? now })
+        .eq("session_id", sessionId)
+        .is("ended_at", null);
+    }
   }
 
   return NextResponse.json(

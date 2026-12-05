@@ -28,6 +28,14 @@ test("normalizeTrafficSource classifies Google Ads and Meta Ads only with valid 
     normalizeTrafficSource({ source: "facebook.com", medium: "referral" }),
     "Referral"
   );
+  assert.equal(
+    normalizeTrafficSource({ source: "an", medium: "paid", entryPage: "/?fbclid=PAY2x" }),
+    "Meta Ads"
+  );
+  assert.equal(
+    normalizeTrafficSource({ source: "wa", medium: "paid", entryPage: "/?fbclid=IwZX" }),
+    "Meta Ads"
+  );
 });
 
 test("normalizeTrafficSource filters out safeframe and ad-infra domains into Other", () => {

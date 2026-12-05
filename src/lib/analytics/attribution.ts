@@ -55,14 +55,19 @@ export function normalizeTrafficSource(input: {
     return "Google Ads";
   }
 
-  // 2. Meta Ads (Facebook/Instagram paid attribution only)
+  // 2. Meta Ads (Facebook/Instagram/Audience Network paid attribution only)
   if (
     src === "meta_ads" ||
     src === "fb_ads" ||
     src === "ig_ads" ||
-    ((src === "meta" || src === "facebook" || src === "instagram" || src === "fb" || src === "ig") &&
+    ((src === "meta" ||
+      src === "facebook" ||
+      src === "instagram" ||
+      src === "fb" ||
+      src === "ig" ||
+      src === "an") &&
       (PAID_MEDIUMS.has(med) || hasMetaClickId)) ||
-    (hasMetaClickId && Boolean(input.campaign))
+    (hasMetaClickId && (Boolean(input.campaign) || PAID_MEDIUMS.has(med)))
   ) {
     return "Meta Ads";
   }
