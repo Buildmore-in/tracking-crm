@@ -361,6 +361,7 @@ class BuildmoreAnalyticsClient {
         const selector = target
           ? `${target.tagName.toLowerCase()}${target.id ? `#${target.id}` : ""}`
           : undefined;
+        const safeLabel = this.classifySafeClickLabel(target);
         this.replayQueue.push({
           event_type: "click",
           page_url: window.location.pathname + window.location.search,
@@ -369,6 +370,10 @@ class BuildmoreAnalyticsClient {
           viewport_width: window.innerWidth,
           viewport_height: window.innerHeight,
           target_selector: selector,
+          payload: {
+            element_label: safeLabel.label,
+            element_category: safeLabel.category,
+          },
           occurred_at: new Date().toISOString(),
         });
       } catch {
@@ -400,6 +405,38 @@ class BuildmoreAnalyticsClient {
       document.removeEventListener("click", handleClick);
       document.removeEventListener("change", handleInput);
     };
+  }
+
+  private classifySafeClickLabel(target: Element | null): { label: string; category: string } {
+    if (!target) return { label: "Page Interaction", category: "Other" };
+    const explicit = target.getAttribute("data-bm-label");
+    if (explicit) return { label: explicit.slice(0, 64), category: "Tracked Element" };
+
+    const tag = target.tagName.toLowerCase();
+    const hint = `${target.getAttribute("aria-label") || ""} ${target.id || ""} ${typeof target.className === "string" ? target.className : ""}`.toLowerCase();
+
+    if (/add.?to.?cart|buy.?now/.test(hint)) {
+      return { label: "Add to Cart", category: "Cart" };
+    }
+    if (/checkout|pay|proceed/.test(hint)) {
+      return { label: "Checkout", category: "Checkout" };
+    }
+    if (/search/.test(hint)) {
+      return { label: "Search", category: "Search" };
+    }
+    if (/categor/.test(hint)) {
+      return { label: "Category", category: "Category" };
+    }
+    if (tag === "img" || /product.?img|gallery|thumb/.test(hint)) {
+      return { label: "Product Image", category: "Product" };
+    }
+    if (tag === "nav" || tag === "a" || /nav|menu|header|footer/.test(hint)) {
+      return { label: "Navigation", category: "Navigation" };
+    }
+    if (/price|spec|detail|desc/.test(hint)) {
+      return { label: "Product Details", category: "Product" };
+    }
+    return { label: tag === "button" ? "Action Button" : "Interactive Element", category: "UI Action" };
   }
 }
 

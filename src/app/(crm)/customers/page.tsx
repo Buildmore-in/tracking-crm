@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
+import { VisitorIdentity } from "@/components/visitors/visitor-identity";
 import type { OrderRecord, VisitorProfile } from "@/types";
 
 export default function CustomersPage() {
@@ -58,9 +59,8 @@ export default function CustomersPage() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="h-10 border-b border-border text-muted-foreground">
+                    <th className="py-2 pr-3 font-medium">Visitor</th>
                     <th className="py-2 pr-3 font-medium">Firebase UID</th>
-                    <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 font-medium">Visitor ID</th>
                     <th className="py-2 pr-3 font-medium text-right">Sessions</th>
                     <th className="py-2 pr-3 font-medium text-right">Orders</th>
                     <th className="py-2 pr-3 font-medium text-right">Revenue</th>
@@ -69,21 +69,21 @@ export default function CustomersPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {customers.map((c) => (
-                    <tr key={c.id} className="h-12 hover:bg-secondary/30 transition-colors">
+                    <tr key={c.id} className="hover:bg-secondary/30 transition-colors">
+                      <td className="py-2.5 pr-3 min-w-[240px]">
+                        <VisitorIdentity
+                          visitorId={c.visitor_id}
+                          customerName={c.customer_name}
+                          customerEmail={c.customer_email}
+                          firebaseUid={c.firebase_uid}
+                          compact
+                        />
+                      </td>
                       <td
-                        className="py-2.5 pr-3 font-mono max-w-[150px] truncate"
+                        className="py-2.5 pr-3 font-mono max-w-[180px] truncate"
                         title={c.firebase_uid ?? ""}
                       >
                         {c.firebase_uid}
-                      </td>
-                      <td className="py-2.5 pr-3 font-medium whitespace-nowrap">
-                        {c.customer_name ?? "Customer"}
-                      </td>
-                      <td
-                        className="py-2.5 pr-3 font-mono text-muted-foreground max-w-[140px] truncate"
-                        title={c.visitor_id}
-                      >
-                        {c.visitor_id}
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.total_sessions}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.total_orders}</td>
@@ -123,6 +123,7 @@ export default function CustomersPage() {
                 <thead>
                   <tr className="h-10 border-b border-border text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Order ID</th>
+                    <th className="py-2 pr-3 font-medium">Visitor</th>
                     <th className="py-2 pr-3 font-medium">Customer UID</th>
                     <th className="py-2 pr-3 font-medium text-right">Value</th>
                     <th className="py-2 pr-3 font-medium">Payment</th>
@@ -132,18 +133,25 @@ export default function CustomersPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {orders.map((o) => (
-                    <tr key={o.id} className="h-12 hover:bg-secondary/30 transition-colors">
+                    <tr key={o.id} className="hover:bg-secondary/30 transition-colors">
                       <td
                         className="py-2.5 pr-3 font-mono max-w-[150px] truncate"
                         title={o.external_order_id}
                       >
                         {o.external_order_id}
                       </td>
+                      <td className="py-2.5 pr-3 min-w-[220px]">
+                        {o.visitor_id ? (
+                          <VisitorIdentity visitorId={o.visitor_id} compact />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
                       <td
                         className="py-2.5 pr-3 font-mono text-muted-foreground max-w-[150px] truncate"
-                        title={o.customer_id ?? "Guest"}
+                        title={o.customer_id ?? ""}
                       >
-                        {o.customer_id ?? "Guest"}
+                        {o.customer_id ?? "—"}
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-primary font-medium whitespace-nowrap">
                         ₹{Number(o.order_value).toLocaleString("en-IN")}

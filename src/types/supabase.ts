@@ -433,6 +433,85 @@ export type Database = {
           },
         ]
       }
+      payment_attempts: {
+        Row: {
+          amount: number
+          attempt_id: string
+          created_at: string
+          currency: string
+          customer_id: string | null
+          external_order_id: string
+          failure_reason: string | null
+          id: string
+          order_lifecycle_status: string
+          payment_method: string | null
+          payment_status: string
+          provider: string
+          refunded_amount: number
+          session_id: string | null
+          transaction_id: string | null
+          updated_at: string
+          verified_at: string
+          visitor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number
+          attempt_id: string
+          created_at?: string
+          currency?: string
+          customer_id?: string | null
+          external_order_id: string
+          failure_reason?: string | null
+          id?: string
+          order_lifecycle_status?: string
+          payment_method?: string | null
+          payment_status: string
+          provider?: string
+          refunded_amount?: number
+          session_id?: string | null
+          transaction_id?: string | null
+          updated_at?: string
+          verified_at?: string
+          visitor_id?: string | null
+        }
+        Update: {
+          amount?: number
+          attempt_id?: string
+          created_at?: string
+          currency?: string
+          customer_id?: string | null
+          external_order_id?: string
+          failure_reason?: string | null
+          id?: string
+          order_lifecycle_status?: string
+          payment_method?: string | null
+          payment_status?: string
+          provider?: string
+          refunded_amount?: number
+          session_id?: string | null
+          transaction_id?: string | null
+          updated_at?: string
+          verified_at?: string
+          visitor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_attempts_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "visitor_sessions"
+            referencedColumns: ["session_id"]
+          },
+          {
+            foreignKeyName: "payment_attempts_visitor_id_fkey"
+            columns: ["visitor_id"]
+            isOneToOne: false
+            referencedRelation: "visitor_profiles"
+            referencedColumns: ["visitor_id"]
+          },
+        ]
+      }
       session_replay_events: {
         Row: {
           event_type: string

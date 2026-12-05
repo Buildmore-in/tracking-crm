@@ -3,6 +3,7 @@
 import React from "react";
 import { ArrowRight } from "lucide-react";
 import { EmptyState } from "@/components/ui/states";
+import { formatPageLabel } from "@/lib/analytics/formatting";
 
 export interface PageTransition {
   from: string;
@@ -33,12 +34,12 @@ export function PageFlowDiagram({ transitions }: { transitions: PageTransition[]
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="rounded bg-secondary px-2 py-0.5 font-mono text-foreground truncate max-w-[200px]">
-                  {t.from}
+                <span className="rounded bg-secondary px-2 py-0.5 text-foreground truncate max-w-[200px]">
+                  {t.from === "Exit" ? "Exit" : formatPageLabel(t.from)}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-primary shrink-0" />
-                <span className="rounded bg-primary/15 border border-primary/30 px-2 py-0.5 font-mono text-primary truncate max-w-[200px]">
-                  {t.to}
+                <span className="rounded bg-primary/15 border border-primary/30 px-2 py-0.5 text-primary truncate max-w-[200px]">
+                  {t.to === "Exit" ? "Exit" : formatPageLabel(t.to)}
                 </span>
               </div>
               <span className="font-semibold text-foreground tabular-nums">{t.count} sessions</span>

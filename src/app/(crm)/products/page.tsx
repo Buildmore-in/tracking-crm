@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
+import { cleanText } from "@/lib/analytics/formatting";
 
 interface ProductStat {
   product_id: string;
@@ -177,13 +178,16 @@ export default function ProductsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {data.mostViewed.map((p) => (
+                    {data.mostViewed.map((p) => {
+                      const cleanName = cleanText(p.product_name);
+                      const cleanCat = cleanText(p.category);
+                      return (
                       <tr key={p.product_id} className="h-12 hover:bg-secondary/30 transition-colors">
-                        <td className="py-2.5 pr-3 font-medium max-w-[180px] truncate" title={p.product_name}>
-                          {p.product_name}
+                        <td className="py-2.5 pr-3 font-medium max-w-[180px] truncate" title={cleanName}>
+                          {cleanName}
                         </td>
                         <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
-                          {p.category}
+                          {cleanCat}
                         </td>
                         <td className="py-2.5 pr-3 text-right tabular-nums">{p.views}</td>
                         <td className="py-2.5 pr-3 text-right tabular-nums text-primary">{p.adds}</td>
@@ -194,7 +198,8 @@ export default function ProductsPage() {
                           {p.purchases}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

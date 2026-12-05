@@ -90,12 +90,16 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
+  const mode = searchParams.get("mode");
   const sessionId = searchParams.get("sessionId");
   const pageUrl = searchParams.get("pageUrl");
+  const range = searchParams.get("range") ?? "30d";
+  const device = searchParams.get("device") ?? "all";
 
   const supabase = createSupabaseAdminClient();
 
-  if (sessionId) {
+  // Session Replay timeline fetch
+  if (sessionId && mode !== "interactions") {
     const { data, error } = await supabase
       .from("session_replay_events")
       .select("*")
@@ -109,30 +113,95 @@ export async function GET(request: Request) {
     return NextResponse.json({ events: data ?? [] });
   }
 
-  let heatmapQuery = supabase
+  const days = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 90 : null;
+  const sinceIso = days ? new Date(Date.now() - days * 86400 * 1000).toISOString() : null;
+
+  let sessionsQuery = supabase
+    .from("visitor_sessions")
+    .select("session_id, visitor_id, current_page, device_type, started_at")
+    .order("started_at", { ascending: false })
+    .limit(200);
+  if (sinceIso) sessionsQuery = sessionsQuery.gte("started_at", sinceIso);
+
+  let clicksQuery = supabase
     .from("session_replay_events")
-    .select("page_url, event_type, x, y, viewport_width, viewport_height, scroll_depth")
-    .in("event_type", ["click", "scroll"])
+    .select(
+      "visitor_id, session_id, page_url, event_type, x, y, viewport_width, viewport_height, target_selector, occurred_at"
+    )
+    .eq("event_type", "click")
+    .order("occurred_at", { ascending: false })
     .limit(2000);
+  if (sinceIso) clicksQuery = clicksQuery.gte("occurred_at", sinceIso);
 
-  if (pageUrl) {
-    heatmapQuery = heatmapQuery.eq("page_url", pageUrl);
+  let pageViewsQuery = supabase
+    .from("behaviour_events")
+    .select("page_url")
+    .eq("event_name", "page_view")
+    .not("page_url", "is", null)
+    .limit(1000);
+  if (sinceIso) pageViewsQuery = pageViewsQuery.gte("occurred_at", sinceIso);
+
+  const [{ data: sessionsData }, { data: clicksData }, { data: pageViewsData }] =
+    await Promise.all([sessionsQuery, clicksQuery, pageViewsQuery]);
+
+  const allSessions = sessionsData ?? [];
+  const allowedSessionIds = new Set(
+    allSessions
+      .filter((s) => {
+        if (device !== "all" && s.device_type !== device) return false;
+        if (sessionId && s.session_id !== sessionId) return false;
+        return true;
+      })
+      .map((s) => s.session_id)
+  );
+
+  const trackedPages = Array.from(
+    new Set([
+      ...(pageViewsData ?? []).map((p) => p.page_url).filter((u): u is string => Boolean(u)),
+      ...(clicksData ?? []).map((c) => c.page_url).filter(Boolean),
+    ])
+  ).sort();
+
+  const allFilteredClicks = (clicksData ?? []).filter((c) =>
+    allowedSessionIds.has(c.session_id)
+  );
+
+  const pageClicks = pageUrl
+    ? allFilteredClicks.filter((c) => c.page_url === pageUrl)
+    : allFilteredClicks;
+
+  const uniqueVisitors = new Set(pageClicks.map((c) => c.visitor_id)).size;
+  const uniqueSessions = new Set(pageClicks.map((c) => c.session_id)).size;
+
+  const elementCounts = new Map<string, number>();
+  for (const c of pageClicks) {
+    const sel = c.target_selector || "unknown";
+    elementCounts.set(sel, (elementCounts.get(sel) ?? 0) + 1);
   }
+  const topElementEntry = Array.from(elementCounts.entries()).sort((a, b) => b[1] - a[1])[0];
 
-  const [{ data: heatmapEvents }, { data: recentSessions }] = await Promise.all([
-    heatmapQuery,
-    supabase
-      .from("visitor_sessions")
-      .select("session_id, visitor_id, current_page, started_at")
-      .order("started_at", { ascending: false })
-      .limit(30),
-  ]);
+  const pageCounts = new Map<string, number>();
+  for (const c of allFilteredClicks) {
+    pageCounts.set(c.page_url, (pageCounts.get(c.page_url) ?? 0) + 1);
+  }
+  const topPageEntry = Array.from(pageCounts.entries()).sort((a, b) => b[1] - a[1])[0];
 
-  const pages = Array.from(new Set((heatmapEvents ?? []).map((e) => e.page_url)));
+  const elementBreakdown = Array.from(elementCounts.entries())
+    .map(([selector, count]) => ({ selector, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 15);
 
   return NextResponse.json({
-    heatmapEvents: heatmapEvents ?? [],
-    pages,
-    sessions: recentSessions ?? [],
+    pages: trackedPages,
+    sessions: allSessions.slice(0, 50),
+    clickEvents: pageClicks,
+    elementBreakdown,
+    interactionSummary: {
+      totalClicks: pageClicks.length,
+      uniqueVisitors,
+      mostClickedElement: topElementEntry ? `${topElementEntry[0]} (${topElementEntry[1]})` : "—",
+      mostClickedPage: topPageEntry ? `${topPageEntry[0]} (${topPageEntry[1]})` : "—",
+      totalSessions: uniqueSessions,
+    },
   });
 }

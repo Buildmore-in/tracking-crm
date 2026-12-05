@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   CreditCard,
@@ -20,6 +20,8 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/ui/states";
+import { VisitorIdentity } from "@/components/visitors/visitor-identity";
+import { formatEventLabel, formatPageLabel, formatSourceLabel } from "@/lib/analytics/formatting";
 import {
   VisitorDetailDrawer,
   type LiveVisitorRow,
@@ -66,6 +68,11 @@ export function LiveDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedVisitor, setSelectedVisitor] = useState<LiveVisitorRow | null>(null);
+  const topScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
+  const syncSourceRef = useRef<"top" | "bottom" | null>(null);
+  const [tableScrollWidth, setTableScrollWidth] = useState<number>(1040);
 
   const fetchData = useCallback(async () => {
     try {
@@ -145,6 +152,72 @@ export function LiveDashboard() {
       }
     };
   }, [fetchData]);
+
+  const syncScrollWidth = useCallback(() => {
+    const tableEl = tableRef.current;
+    const containerEl = tableScrollRef.current;
+    if (!tableEl || !containerEl) return;
+    const nextWidth = Math.max(tableEl.scrollWidth, containerEl.scrollWidth);
+    setTableScrollWidth(nextWidth);
+    if (
+      topScrollRef.current &&
+      Math.abs(topScrollRef.current.scrollLeft - containerEl.scrollLeft) >= 1
+    ) {
+      syncSourceRef.current = "bottom";
+      topScrollRef.current.scrollLeft = containerEl.scrollLeft;
+      requestAnimationFrame(() => {
+        if (syncSourceRef.current === "bottom") syncSourceRef.current = null;
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    syncScrollWidth();
+    const tableEl = tableRef.current;
+    const containerEl = tableScrollRef.current;
+    if (!tableEl || !containerEl || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(() => {
+      syncScrollWidth();
+    });
+    observer.observe(tableEl);
+    observer.observe(containerEl);
+    return () => observer.disconnect();
+  }, [syncScrollWidth, search, filter, visitors, loading]);
+
+  const handleTopScroll = useCallback(() => {
+    if (syncSourceRef.current === "bottom") {
+      syncSourceRef.current = null;
+      return;
+    }
+    const topEl = topScrollRef.current;
+    const containerEl = tableScrollRef.current;
+    if (!topEl || !containerEl) return;
+    if (Math.abs(containerEl.scrollLeft - topEl.scrollLeft) >= 1) {
+      syncSourceRef.current = "top";
+      containerEl.scrollLeft = topEl.scrollLeft;
+      requestAnimationFrame(() => {
+        if (syncSourceRef.current === "top") syncSourceRef.current = null;
+      });
+    }
+  }, []);
+
+  const handleTableScroll = useCallback(() => {
+    if (syncSourceRef.current === "top") {
+      syncSourceRef.current = null;
+      return;
+    }
+    const topEl = topScrollRef.current;
+    const containerEl = tableScrollRef.current;
+    if (!topEl || !containerEl) return;
+    if (Math.abs(topEl.scrollLeft - containerEl.scrollLeft) >= 1) {
+      syncSourceRef.current = "bottom";
+      topEl.scrollLeft = containerEl.scrollLeft;
+      requestAnimationFrame(() => {
+        if (syncSourceRef.current === "bottom") syncSourceRef.current = null;
+      });
+    }
+  }, []);
 
   const filteredVisitors = visitors.filter((v) => {
     if (!search.trim()) return true;
@@ -242,19 +315,33 @@ export function LiveDashboard() {
               }
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div>
+              <div
+                ref={topScrollRef}
+                onScroll={handleTopScroll}
+                className="overflow-x-auto overflow-y-hidden"
+                aria-label="Top horizontal table scrollbar"
+              >
+                <div style={{ width: `${tableScrollWidth}px` }} className="h-px" />
+              </div>
+              <div ref={tableScrollRef} onScroll={handleTableScroll} className="overflow-x-auto">
+                <table ref={tableRef} className="w-full min-w-[1040px] text-left text-xs">
                 <thead>
                   <tr className="h-10 border-b border-border text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Visitor ID</th>
-                    <th className="py-2 pr-3 font-medium">Customer</th>
-                    <th className="py-2 pr-3 font-medium">Current Page</th>
-                    <th className="py-2 pr-3 font-medium">Activity</th>
-                    <th className="py-2 pr-3 font-medium">Device</th>
-                    <th className="py-2 pr-3 font-medium">Source</th>
-                    <th className="py-2 pr-3 font-medium text-right">Duration</th>
-                    <th className="py-2 pr-3 font-medium text-right">Cart Value</th>
-                    <th className="py-2 font-medium text-right">Last Activity</th>
+                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Visitor</th>
+                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Current Page</th>
+                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Activity</th>
+                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Device</th>
+                    <th className="py-2 pr-3 font-medium whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px]">
+                      Source
+                    </th>
+                    <th className="py-2 pr-3 font-medium text-right whitespace-nowrap">Duration</th>
+                    <th className="py-2 pr-4 font-medium text-right whitespace-nowrap min-w-[130px]">
+                      Cart Value
+                    </th>
+                    <th className="py-2 font-medium text-right whitespace-nowrap min-w-[110px]">
+                      Last Activity
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -262,43 +349,49 @@ export function LiveDashboard() {
                     <tr
                       key={v.session_id}
                       onClick={() => setSelectedVisitor(v)}
-                      className="h-12 cursor-pointer hover:bg-secondary/40 transition-colors"
+                      className="cursor-pointer hover:bg-secondary/40 transition-colors"
                     >
-                      <td
-                        className="py-2.5 pr-3 font-mono text-foreground max-w-[140px] truncate"
-                        title={v.visitor_id}
-                      >
-                        {v.visitor_id}
-                      </td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {v.customer_name ? (
-                          <span className="font-medium text-emerald-400">{v.customer_name}</span>
-                        ) : v.firebase_uid ? (
-                          <Badge variant="success">Verified</Badge>
-                        ) : (
-                          <span className="text-muted-foreground">Anonymous</span>
-                        )}
+                      <td className="py-2.5 pr-3 min-w-[240px]">
+                        <VisitorIdentity
+                          visitorId={v.visitor_id}
+                          customerName={v.customer_name}
+                          customerEmail={v.customer_email}
+                          customerPhone={v.customer_phone}
+                          firebaseUid={v.firebase_uid}
+                          compact
+                        />
                       </td>
                       <td
-                        className="py-2.5 pr-3 max-w-[200px] truncate text-foreground"
-                        title={v.current_page ?? "/"}
+                        className="py-2.5 pr-3 max-w-[220px] truncate text-foreground"
+                        title={formatPageLabel(v.current_page)}
                       >
-                        {v.current_page ?? "/"}
+                        {formatPageLabel(v.current_page)}
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
-                        <Badge variant="outline">{v.current_activity ?? "browsing"}</Badge>
+                        <Badge variant="outline">
+                          {formatEventLabel(v.current_activity ?? "browsing", {
+                            pageUrl: v.current_page,
+                          })}
+                        </Badge>
                       </td>
                       <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
                         {v.device_type ?? "desktop"}
                       </td>
-                      <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
-                        {v.source ?? "direct"}
+                      <td
+                        className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px] truncate"
+                        title={v.source ?? "direct"}
+                      >
+                        {formatSourceLabel(v.source)}
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
                         {formatDuration(v.started_at, v.last_activity_at)}
                       </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums font-medium text-primary whitespace-nowrap">
-                        ₹{v.cart_value.toLocaleString("en-IN")}
+                      <td className="py-2.5 pr-4 text-right tabular-nums font-medium text-primary whitespace-nowrap min-w-[130px]">
+                        ₹
+                        {v.cart_value.toLocaleString("en-IN", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
                       </td>
                       <td className="py-2.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">
                         {new Date(v.last_activity_at).toLocaleTimeString()}
@@ -307,6 +400,7 @@ export function LiveDashboard() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </CardContent>

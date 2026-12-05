@@ -18,6 +18,7 @@ import { Select } from "@/components/ui/select";
 import { PageHeader } from "@/components/ui/page-header";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
+import { VisitorIdentity } from "@/components/visitors/visitor-identity";
 import type { CartSnapshot } from "@/types";
 
 interface CartAnalyticsResponse {
@@ -203,11 +204,8 @@ export default function CartsPage() {
                       <td className="py-2.5 pr-3 font-mono max-w-[150px] truncate" title={c.cart_id}>
                         {c.cart_id}
                       </td>
-                      <td
-                        className="py-2.5 pr-3 font-mono text-muted-foreground max-w-[150px] truncate"
-                        title={c.visitor_id}
-                      >
-                        {c.visitor_id}
+                      <td className="py-2.5 pr-3 min-w-[240px]">
+                        <VisitorIdentity visitorId={c.visitor_id} compact />
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.item_count}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-primary font-medium whitespace-nowrap">

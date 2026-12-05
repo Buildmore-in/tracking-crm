@@ -13,8 +13,8 @@ import {
   LogOut,
   Megaphone,
   Menu,
-  MousePointerClick,
   Package,
+  Receipt,
   Settings,
   ShoppingCart,
   UserCheck,
@@ -37,7 +37,6 @@ const navGroups = [
       { href: "/visitors", label: "Visitors", icon: Users },
       { href: "/sessions", label: "Sessions", icon: Activity },
       { href: "/journeys", label: "Journeys", icon: GitBranch },
-      { href: "/replay", label: "Replay & Heatmaps", icon: MousePointerClick },
     ],
   },
   {
@@ -45,6 +44,7 @@ const navGroups = [
     items: [
       { href: "/carts", label: "Cart Analytics", icon: ShoppingCart },
       { href: "/checkout", label: "Checkout", icon: CreditCard },
+      { href: "/payments", label: "Payments", icon: Receipt },
       { href: "/products", label: "Products", icon: Package },
     ],
   },
@@ -69,7 +69,6 @@ export function CrmShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const desktopNavRef = useRef<HTMLElement | null>(null);
-  const mainScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const nav = desktopNavRef.current;
@@ -83,7 +82,7 @@ export function CrmShell({
         // Ignore storage errors
       }
     }
-    mainScrollRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
   }, [pathname]);
 
   function handleNavKeyDown(e: React.KeyboardEvent<HTMLElement>) {
@@ -175,10 +174,10 @@ export function CrmShell({
   );
 
   return (
-    <div className="min-h-screen md:h-screen md:overflow-hidden flex bg-background text-foreground">
+    <div className="min-h-screen flex bg-background text-foreground">
       <aside
         className={cn(
-          "hidden md:flex md:h-full md:flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-all duration-200 shrink-0",
+          "hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-all duration-200 shrink-0",
           collapsed ? "md:w-[72px]" : "md:w-64"
         )}
       >
@@ -294,10 +293,7 @@ export function CrmShell({
         </div>
       )}
 
-      <div
-        ref={mainScrollRef}
-        className="flex flex-1 flex-col min-w-0 md:h-full md:overflow-y-auto md:overscroll-contain"
-      >
+      <div className="flex flex-1 flex-col min-w-0">
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-border bg-sidebar/90 px-4 md:px-6 backdrop-blur">
           <div className="flex items-center gap-3 min-w-0">
             <button

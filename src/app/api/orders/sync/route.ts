@@ -81,6 +81,34 @@ export async function POST(request: Request) {
     );
   }
 
+  // Record corresponding verified payment attempt idempotently
+  const mappedPaymentStatus =
+    data.payment_status === "paid" || data.payment_status === "captured"
+      ? "successful"
+      : data.payment_status === "failed"
+        ? "failed"
+        : data.payment_status === "refunded"
+          ? "refunded"
+          : "pending";
+
+  await supabase.from("payment_attempts").upsert(
+    {
+      attempt_id: `ord_${data.external_order_id}`,
+      external_order_id: data.external_order_id,
+      provider: "buildmore_order_sync",
+      payment_status: mappedPaymentStatus,
+      order_lifecycle_status:
+        mappedPaymentStatus === "successful" ? "payment_successful" : "order_created",
+      amount: data.order_value,
+      currency: data.currency,
+      customer_id: data.customer_id ?? null,
+      visitor_id: data.visitor_id ?? null,
+      session_id: data.session_id ?? null,
+      verified_at: data.confirmed_at ?? now,
+    },
+    { onConflict: "attempt_id", ignoreDuplicates: true }
+  );
+
   if (data.session_id) {
     await supabase
       .from("customer_journeys")

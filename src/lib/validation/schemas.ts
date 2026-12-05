@@ -121,6 +121,41 @@ export const orderSyncInputSchema = z.object({
   confirmed_at: z.string().datetime().optional(),
 });
 
+export const paymentSyncInputSchema = z.object({
+  attempt_id: z.string().min(2).max(128),
+  external_order_id: z.string().min(2).max(128),
+  transaction_id: z.string().max(128).optional(),
+  provider: z.string().min(2).max(64).default("razorpay"),
+  payment_status: z.enum([
+    "initiated",
+    "pending",
+    "successful",
+    "failed",
+    "cancelled",
+    "refunded",
+    "partially_refunded",
+  ]),
+  order_lifecycle_status: z
+    .enum([
+      "order_created",
+      "payment_initiated",
+      "payment_successful",
+      "order_accepted",
+      "order_delivered",
+      "cancelled",
+    ])
+    .optional(),
+  payment_method: z.string().max(64).optional(),
+  amount: z.number().min(0).max(100000000),
+  refunded_amount: z.number().min(0).max(100000000).optional().default(0),
+  currency: z.string().min(3).max(8).optional().default("INR"),
+  customer_id: z.string().max(128).optional(),
+  visitor_id: z.string().max(128).optional(),
+  session_id: z.string().max(128).optional(),
+  failure_reason: z.string().max(256).optional(),
+  verified_at: z.string().datetime().optional(),
+});
+
 export const replayEventInputSchema = z.object({
   event_type: z.enum(["dom_snapshot", "click", "scroll", "navigation", "input_masked"]),
   page_url: z.string().max(2048),

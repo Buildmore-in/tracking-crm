@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
+import { VisitorIdentity } from "@/components/visitors/visitor-identity";
+import { formatEventLabel, formatPageLabel } from "@/lib/analytics/formatting";
 import type { LiveVisitorRow } from "@/components/visitors/visitor-detail-drawer";
 
 export default function SessionsPage() {
@@ -90,14 +92,28 @@ export default function SessionsPage() {
                       <td className="py-2.5 pr-3 font-mono max-w-[150px] truncate" title={s.session_id}>
                         {s.session_id}
                       </td>
-                      <td
-                        className="py-2.5 pr-3 font-mono text-muted-foreground max-w-[140px] truncate"
-                        title={s.visitor_id}
-                      >
-                        {s.visitor_id}
+                      <td className="py-2.5 pr-3 min-w-[240px]">
+                        <VisitorIdentity
+                          visitorId={s.visitor_id}
+                          customerName={s.customer_name}
+                          customerEmail={s.customer_email}
+                          customerPhone={s.customer_phone}
+                          firebaseUid={s.firebase_uid}
+                          compact
+                        />
                       </td>
-                      <td className="py-2.5 pr-3 max-w-[220px] truncate" title={s.current_page ?? "/"}>
-                        {s.current_page ?? "/"}
+                      <td
+                        className="py-2.5 pr-3 max-w-[240px] truncate"
+                        title={formatPageLabel(s.current_page)}
+                      >
+                        <div className="font-medium text-foreground truncate">
+                          {formatPageLabel(s.current_page)}
+                        </div>
+                        {s.current_activity && (
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {formatEventLabel(s.current_activity, { pageUrl: s.current_page })}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
                         {s.browser ?? "—"} / {s.operating_system ?? "—"}

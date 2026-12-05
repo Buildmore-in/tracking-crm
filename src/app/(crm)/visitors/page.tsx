@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
+import { VisitorIdentity } from "@/components/visitors/visitor-identity";
+import { formatSourceLabel } from "@/lib/analytics/formatting";
 import {
   VisitorDetailDrawer,
   type LiveVisitorRow,
@@ -78,10 +80,11 @@ export default function VisitorsPage() {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="h-10 border-b border-border text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Visitor ID</th>
-                    <th className="py-2 pr-3 font-medium">Customer</th>
+                    <th className="py-2 pr-3 font-medium">Visitor</th>
                     <th className="py-2 pr-3 font-medium">Device</th>
-                    <th className="py-2 pr-3 font-medium">Source</th>
+                    <th className="py-2 pr-3 font-medium w-[220px] min-w-[220px] max-w-[220px]">
+                      Source
+                    </th>
                     <th className="py-2 pr-3 font-medium">Journey</th>
                     <th className="py-2 pr-3 font-medium text-right">Cart Value</th>
                     <th className="py-2 font-medium text-right">Last Seen</th>
@@ -92,16 +95,25 @@ export default function VisitorsPage() {
                     <tr
                       key={v.session_id}
                       onClick={() => setSelected(v)}
-                      className="h-12 cursor-pointer hover:bg-secondary/40 transition-colors"
+                      className="cursor-pointer hover:bg-secondary/40 transition-colors"
                     >
-                      <td className="py-2.5 pr-3 font-mono max-w-[160px] truncate" title={v.visitor_id}>
-                        {v.visitor_id}
-                      </td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap">
-                        {v.customer_name || (v.firebase_uid ? "Verified" : "Anonymous")}
+                      <td className="py-2.5 pr-3 min-w-[240px]">
+                        <VisitorIdentity
+                          visitorId={v.visitor_id}
+                          customerName={v.customer_name}
+                          customerEmail={v.customer_email}
+                          customerPhone={v.customer_phone}
+                          firebaseUid={v.firebase_uid}
+                          compact
+                        />
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">{v.device_type ?? "desktop"}</td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap">{v.source ?? "direct"}</td>
+                      <td
+                        className="py-2.5 pr-3 whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px] truncate"
+                        title={v.source ?? "direct"}
+                      >
+                        {formatSourceLabel(v.source)}
+                      </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap">
                         <Badge variant={v.converted ? "success" : "outline"}>
                           {v.journey_status}
