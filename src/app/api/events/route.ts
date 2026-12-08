@@ -6,7 +6,12 @@ import {
   ensureVisitorProfile,
   guardIngestionRequest,
 } from "@/lib/analytics/ingestion";
-import { ingestEventsRequestSchema, sanitizeProperties } from "@/lib/validation/schemas";
+import { sanitizeProperties, ingestEventsRequestSchema } from "@/lib/validation/schemas";
+import {
+  calculateSessionDurationSeconds,
+  MAX_SESSION_DURATION_SECONDS,
+  sanitizeEventTimestamp,
+} from "@/lib/analytics/duration";
 
 export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
@@ -45,12 +50,13 @@ export async function POST(request: Request) {
   const supabase = createSupabaseAdminClient();
   const now = new Date().toISOString();
 
-  // Sort events chronologically so out-of-order payloads still produce accurate entry/exit & timestamps
-  const orderedEvents = [...events].sort((a, b) => {
-    const ta = a.occurred_at ? new Date(a.occurred_at).getTime() : 0;
-    const tb = b.occurred_at ? new Date(b.occurred_at).getTime() : 0;
-    return ta - tb;
-  });
+  // Normalize client timestamps and sort events chronologically
+  const orderedEvents = events
+    .map((evt) => ({
+      ...evt,
+      occurred_at: sanitizeEventTimestamp(evt.occurred_at, now),
+    }))
+    .sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
 
   // Ensure visitor profile and session exist for each distinct visitor/session in the batch
   const seenSessions = new Set<string>();
@@ -94,7 +100,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const rows = events.map((evt) => ({
+  const rows = orderedEvents.map((evt) => ({
     event_id: evt.event_id,
     visitor_id: evt.visitor_id,
     session_id: evt.session_id,
@@ -153,16 +159,19 @@ export async function POST(request: Request) {
         .maybeSingle(),
     ]);
 
-    const startMs = sessRow?.started_at
-      ? new Date(sessRow.started_at).getTime()
-      : journey?.created_at
-        ? new Date(journey.created_at).getTime()
-        : Date.now();
-    const endMs = sessRow?.last_activity_at
-      ? new Date(sessRow.last_activity_at).getTime()
-      : Date.now();
-    const computedDuration = Math.max(0, Math.floor((endMs - startMs) / 1000));
-    const durationSec = Math.max(journey?.session_duration ?? 0, computedDuration);
+    const computedDuration =
+      calculateSessionDurationSeconds({
+        startedAt: sessRow?.started_at ?? journey?.created_at,
+        lastActivityAt: sessRow?.last_activity_at ?? now,
+        endedAt: endedEvt?.occurred_at ?? null,
+      }) ?? 0;
+    const existingDuration =
+      typeof journey?.session_duration === "number" &&
+      journey.session_duration >= 0 &&
+      journey.session_duration <= MAX_SESSION_DURATION_SECONDS
+        ? journey.session_duration
+        : 0;
+    const durationSec = Math.max(existingDuration, computedDuration);
 
     await supabase
       .from("customer_journeys")

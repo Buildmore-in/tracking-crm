@@ -33,6 +33,7 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
 import { VisitorIdentity } from "@/components/visitors/visitor-identity";
 import { cleanText, formatEventLabel, formatPageLabel } from "@/lib/analytics/formatting";
+import { formatDuration } from "@/lib/analytics/duration";
 import type { BehaviourEvent, CustomerJourney, VisitorSession } from "@/types";
 
 interface JourneyWithProfile extends CustomerJourney {
@@ -91,12 +92,7 @@ const PAGE_FILTER_OPTIONS = [
   { value: "checkout", label: "Checkout Page" },
 ];
 
-function formatDuration(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  const mins = Math.floor(s / 60);
-  const rem = s % 60;
-  return mins > 0 ? `${mins}m ${rem}s` : `${rem}s`;
-}
+// Shared duration formatting imported from @/lib/analytics/duration
 
 function getReadableStep(evt: JourneyEventEnriched): {
   title: string;

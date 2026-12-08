@@ -1,3 +1,5 @@
+import { calculateSessionDurationSeconds } from "./duration";
+
 export interface SummaryProfileRow {
   visitor_id: string;
   firebase_uid: string | null;
@@ -120,6 +122,7 @@ export function computeSummaryMetrics(input: {
   const sessionsPerVisitor = new Map<string, number>();
   const loggedInCustomers = new Set<string>();
   let totalDurationSec = 0;
+  let validDurationSessions = 0;
 
   for (const s of input.sessions) {
     if (seenSessions.has(s.session_id)) continue;
@@ -133,12 +136,16 @@ export function computeSummaryMetrics(input: {
       loggedInCustomers.add(s.customer_id);
     }
 
-    const startMs = new Date(s.started_at).getTime();
-    const endMs = new Date(s.last_activity_at).getTime();
-    if (!Number.isNaN(startMs) && !Number.isNaN(endMs)) {
-      totalDurationSec += Math.max(0, Math.floor((endMs - startMs) / 1000));
+    const durSec = calculateSessionDurationSeconds({
+      startedAt: s.started_at,
+      lastActivityAt: s.last_activity_at,
+    });
+    if (durSec !== null) {
+      totalDurationSec += durSec;
+      validDurationSessions += 1;
     }
 
+    const startMs = new Date(s.started_at).getTime();
     if (!firstSeenByCanonical.has(canonical) && !Number.isNaN(startMs)) {
       firstSeenByCanonical.set(canonical, startMs);
     }
@@ -229,7 +236,7 @@ export function computeSummaryMetrics(input: {
   const pagesPerSession =
     totalSessions > 0 ? Number((totalPageViews / totalSessions).toFixed(2)) : 0;
   const avgSessionDurationSec =
-    totalSessions > 0 ? Math.round(totalDurationSec / totalSessions) : 0;
+    validDurationSessions > 0 ? Math.round(totalDurationSec / validDurationSessions) : 0;
   const engagedVisitors = engagedVisitorSet.size;
   const engagementRate =
     uniqueVisitors > 0 ? Number(((engagedVisitors / uniqueVisitors) * 100).toFixed(2)) : 0;

@@ -23,6 +23,7 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/ui/states";
 import { VisitorIdentity } from "@/components/visitors/visitor-identity";
 import { formatEventLabel, formatPageLabel, formatSourceLabel } from "@/lib/analytics/formatting";
+import { calculateSessionDurationSeconds, formatDuration } from "@/lib/analytics/duration";
 import {
   VisitorDetailDrawer,
   type LiveVisitorRow,
@@ -71,10 +72,13 @@ const DATE_RANGES = [
   { id: "all", label: "All Time" },
 ];
 
-function formatAvgDuration(totalSec: number): string {
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+function formatSessionDuration(startedAt: string, lastActivityAt: string): string {
+  return formatDuration(
+    calculateSessionDurationSeconds({
+      startedAt,
+      lastActivityAt,
+    })
+  );
 }
 
 const FILTERS = [
@@ -86,16 +90,6 @@ const FILTERS = [
   { id: "abandoned_carts", label: "Abandoned Carts" },
   { id: "converted", label: "Converted" },
 ];
-
-function formatDuration(startedAt: string, lastActivityAt: string): string {
-  const diffSec = Math.max(
-    0,
-    Math.floor((new Date(lastActivityAt).getTime() - new Date(startedAt).getTime()) / 1000)
-  );
-  const mins = Math.floor(diffSec / 60);
-  const secs = diffSec % 60;
-  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
-}
 
 export function LiveDashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -277,7 +271,7 @@ export function LiveDashboard() {
     { label: "Avg Sessions / Visitor", value: summary?.avgSessionsPerVisitor ?? 0, icon: Activity },
     { label: "Total Page Views", value: summary?.totalPageViews ?? summary?.pageViewsToday ?? 0, icon: Eye },
     { label: "Pages / Session", value: summary?.pagesPerSession ?? 0, icon: Eye },
-    { label: "Avg Session Duration", value: formatAvgDuration(summary?.avgSessionDurationSec ?? 0), icon: Activity },
+    { label: "Avg Session Duration", value: formatDuration(summary?.avgSessionDurationSec ?? 0), icon: Activity },
     { label: "Engaged Visitors", value: `${summary?.engagedVisitors ?? 0} (${summary?.engagementRate ?? 0}%)`, icon: TrendingUp },
     { label: "Product Views", value: summary?.productViews ?? 0, icon: Eye },
     { label: "Add-to-Cart Events", value: summary?.addToCartEvents ?? 0, icon: ShoppingCart },
@@ -447,7 +441,7 @@ export function LiveDashboard() {
                           {formatSourceLabel(v.source)}
                         </td>
                         <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
-                          {formatDuration(v.started_at, v.last_activity_at)}
+                          {formatSessionDuration(v.started_at, v.last_activity_at)}
                         </td>
                         <td className="py-2.5 pr-4 text-right tabular-nums font-medium text-primary whitespace-nowrap min-w-[130px]">
                           ₹

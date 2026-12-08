@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedAdmin } from "@/lib/security/auth";
 import { createSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/admin";
 import { DEFAULT_ABANDONMENT_WINDOW_MINUTES } from "@/lib/analytics";
+import { MAX_SESSION_DURATION_SECONDS } from "@/lib/analytics/duration";
 import {
   matchesJourneyType,
   matchesPageFilter,
@@ -260,9 +261,12 @@ export async function GET(request: Request) {
 
   const convertedCount = filtered.filter((j) => j.converted).length;
   const totalRevenue = filtered.reduce((sum, j) => sum + Number(j.revenue ?? 0), 0);
+  const validDurations = filtered
+    .map((j) => Number(j.session_duration ?? 0))
+    .filter((d) => Number.isFinite(d) && d >= 0 && d <= MAX_SESSION_DURATION_SECONDS);
   const avgDuration =
-    totalCount > 0
-      ? Math.round(filtered.reduce((sum, j) => sum + Number(j.session_duration ?? 0), 0) / totalCount)
+    validDurations.length > 0
+      ? Math.round(validDurations.reduce((sum, d) => sum + d, 0) / validDurations.length)
       : 0;
 
   return NextResponse.json({
