@@ -6,10 +6,11 @@ export interface PageTrackerCallbacks {
 
 export function attachPageTracking(callbacks: PageTrackerCallbacks): () => void {
   if (typeof window === "undefined") {
-    return () => {};
+    return () => { };
   }
 
   let lastUrl = window.location.pathname + window.location.search;
+  let sessionEndedSent = false;
   const reportedMilestones = new Set<number>();
 
   const handleRouteChange = () => {
@@ -36,7 +37,14 @@ export function attachPageTracking(callbacks: PageTrackerCallbacks): () => void 
 
   window.history.replaceState = function (...args: Parameters<History["replaceState"]>) {
     originalReplaceState(...args);
-    handleRouteChange();
+    // Only record replaceState if pathname itself changed (ignore query-param cleanup)
+    const nextPath = window.location.pathname;
+    const prevPath = lastUrl.split("?")[0] ?? lastUrl;
+    if (nextPath !== prevPath) {
+      handleRouteChange();
+    } else {
+      lastUrl = window.location.pathname + window.location.search;
+    }
   };
 
   const handleScroll = () => {
@@ -57,6 +65,8 @@ export function attachPageTracking(callbacks: PageTrackerCallbacks): () => void 
 
   const handlePageHide = () => {
     try {
+      if (sessionEndedSent) return;
+      sessionEndedSent = true;
       callbacks.onSessionEnd();
     } catch {
       // Never throw

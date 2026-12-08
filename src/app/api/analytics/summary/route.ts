@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedAdmin } from "@/lib/security/auth";
 import { createSupabaseAdminClient, isSupabaseConfigured } from "@/lib/supabase/admin";
 import { resolveDateWindow } from "@/lib/analytics/journey-filters";
+import { computeSummaryMetrics } from "@/lib/analytics/summary-metrics";
 
-export async function GET() {
+export async function GET(request: Request) {
   const admin = await getAuthenticatedAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -13,41 +14,67 @@ export async function GET() {
     return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const range = searchParams.get("range") ?? "today";
+  const startDate = searchParams.get("startDate");
+  const endDate = searchParams.get("endDate");
+
+  const { startIso, endIso } = resolveDateWindow({ dateRange: range, startDate, endDate });
   const supabase = createSupabaseAdminClient();
   const now = new Date();
   const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000).toISOString();
-  const { startIso: startOfDay } = resolveDateWindow({ dateRange: "today" });
-  const dayStart = startOfDay ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+
+  let sessionsQuery = supabase
+    .from("visitor_sessions")
+    .select("session_id, visitor_id, customer_id, started_at, last_activity_at")
+    .limit(10000);
+  if (startIso) sessionsQuery = sessionsQuery.gte("started_at", startIso);
+  if (endIso) sessionsQuery = sessionsQuery.lte("started_at", endIso);
+
+  let eventsQuery = supabase
+    .from("behaviour_events")
+    .select("event_id, visitor_id, session_id, customer_id, event_name, page_url")
+    .limit(20000);
+  if (startIso) eventsQuery = eventsQuery.gte("occurred_at", startIso);
+  if (endIso) eventsQuery = eventsQuery.lte("occurred_at", endIso);
+
+  let cartsQuery = supabase
+    .from("cart_snapshots")
+    .select("cart_id, status, item_count")
+    .limit(5000);
+  if (startIso) cartsQuery = cartsQuery.gte("updated_at", startIso);
+  if (endIso) cartsQuery = cartsQuery.lte("updated_at", endIso);
+
+  let paymentsQuery = supabase
+    .from("payment_attempts")
+    .select("attempt_id, external_order_id, visitor_id, customer_id, payment_status, amount, refunded_amount")
+    .limit(5000);
+  if (startIso) paymentsQuery = paymentsQuery.gte("created_at", startIso);
+  if (endIso) paymentsQuery = paymentsQuery.lte("created_at", endIso);
+
+  let ordersQuery = supabase
+    .from("orders")
+    .select("external_order_id, visitor_id, customer_id, order_value, payment_status")
+    .in("payment_status", ["paid", "captured"])
+    .limit(5000);
+  if (startIso) ordersQuery = ordersQuery.gte("confirmed_at", startIso);
+  if (endIso) ordersQuery = ordersQuery.lte("confirmed_at", endIso);
 
   const [
     activeVisitorsRes,
-    sessionsTodayRes,
-    pageViewsTodayRes,
-    authEventsTodayRes,
     activeCartsRes,
     checkoutSessionsRes,
-    paymentAttemptsTodayRes,
-    ordersTodayRes,
+    sessionsRes,
+    eventsRes,
+    cartsRes,
+    paymentsRes,
+    ordersRes,
   ] = await Promise.all([
     supabase
       .from("visitor_sessions")
-      .select("visitor_id")
+      .select("visitor_id, customer_id")
       .gte("last_activity_at", fiveMinutesAgo)
       .is("ended_at", null),
-    supabase
-      .from("visitor_sessions")
-      .select("visitor_id, session_id, customer_id")
-      .gte("started_at", dayStart),
-    supabase
-      .from("behaviour_events")
-      .select("id", { count: "exact", head: true })
-      .eq("event_name", "page_view")
-      .gte("occurred_at", dayStart),
-    supabase
-      .from("behaviour_events")
-      .select("session_id")
-      .eq("event_name", "authenticated")
-      .gte("occurred_at", dayStart),
     supabase
       .from("cart_snapshots")
       .select("id", { count: "exact", head: true })
@@ -57,67 +84,56 @@ export async function GET() {
       .from("checkout_sessions")
       .select("id", { count: "exact", head: true })
       .in("checkout_status", ["in_progress", "payment_attempted"]),
-    supabase
-      .from("payment_attempts")
-      .select("attempt_id, external_order_id, payment_status, amount, refunded_amount")
-      .in("payment_status", ["successful", "partially_refunded"])
-      .gte("created_at", dayStart),
-    supabase
-      .from("orders")
-      .select("external_order_id, order_value, payment_status")
-      .in("payment_status", ["paid", "captured"])
-      .gte("confirmed_at", dayStart),
+    sessionsQuery,
+    eventsQuery,
+    cartsQuery,
+    paymentsQuery,
+    ordersQuery,
   ]);
 
-  const activeVisitors = new Set((activeVisitorsRes.data ?? []).map((r) => r.visitor_id)).size;
-  const sessionsToday = sessionsTodayRes.data?.length ?? 0;
-  const visitorsToday = new Set((sessionsTodayRes.data ?? []).map((r) => r.visitor_id)).size;
-  const pageViewsToday = pageViewsTodayRes.count ?? 0;
-  const loginSessionIds = new Set<string>([
-    ...(sessionsTodayRes.data ?? []).filter((s) => Boolean(s.customer_id)).map((s) => s.session_id),
-    ...(authEventsTodayRes.data ?? []).map((e) => e.session_id),
-  ]);
-  const totalLoginsToday = loginSessionIds.size;
-  const activeCarts = activeCartsRes.count ?? 0;
-  const checkoutSessions = checkoutSessionsRes.count ?? 0;
+  const sessions = sessionsRes.data ?? [];
+  const events = eventsRes.data ?? [];
+  const visitorIds = Array.from(
+    new Set([...sessions.map((s) => s.visitor_id), ...events.map((e) => e.visitor_id)])
+  );
 
-  // Deduplicate verified paid orders across payment_attempts and orders fallback
-  const paidOrderIds = new Set<string>();
-  const seenAttempts = new Set<string>();
-  let revenueToday = 0;
+  const { data: profiles } = visitorIds.length
+    ? await supabase
+      .from("visitor_profiles")
+      .select("visitor_id, firebase_uid, first_seen_at")
+      .in("visitor_id", visitorIds.slice(0, 5000))
+    : { data: [] };
 
-  for (const p of paymentAttemptsTodayRes.data ?? []) {
-    if (seenAttempts.has(p.attempt_id)) continue;
-    seenAttempts.add(p.attempt_id);
-    paidOrderIds.add(p.external_order_id);
-    if (p.payment_status === "successful") {
-      revenueToday += Number(p.amount ?? 0);
-    } else if (p.payment_status === "partially_refunded") {
-      revenueToday += Math.max(0, Number(p.amount ?? 0) - Number(p.refunded_amount ?? 0));
-    }
-  }
+  const computed = computeSummaryMetrics({
+    profiles: profiles ?? [],
+    sessions,
+    events,
+    carts: cartsRes.data ?? [],
+    payments: paymentsRes.data ?? [],
+    orders: ordersRes.data ?? [],
+    rangeStartIso: startIso,
+  });
 
-  for (const o of ordersTodayRes.data ?? []) {
-    if (paidOrderIds.has(o.external_order_id)) continue;
-    paidOrderIds.add(o.external_order_id);
-    revenueToday += Number(o.order_value ?? 0);
-  }
-
-  const ordersToday = paidOrderIds.size;
-  const conversionRate =
-    sessionsToday > 0 ? Number(((ordersToday / sessionsToday) * 100).toFixed(2)) : 0;
+  const activeVisitors = new Set(
+    (activeVisitorsRes.data ?? []).map((r) =>
+      r.customer_id ? `cust:${r.customer_id}` : `vis:${r.visitor_id}`
+    )
+  ).size;
 
   return NextResponse.json({
+    range,
     activeVisitors,
-    visitorsToday,
-    sessionsToday,
-    pageViewsToday,
-    totalLoginsToday,
-    activeCarts,
-    checkoutSessions,
-    ordersToday,
-    revenueToday: Number(revenueToday.toFixed(2)),
-    conversionRate,
+    activeCarts: activeCartsRes.count ?? 0,
+    checkoutSessions: checkoutSessionsRes.count ?? 0,
+    // Detailed date-ranged metrics
+    ...computed,
+    // Backward-compatible aliases for existing consumers
+    visitorsToday: computed.uniqueVisitors,
+    sessionsToday: computed.totalSessions,
+    pageViewsToday: computed.totalPageViews,
+    totalLoginsToday: computed.totalLogins,
+    ordersToday: computed.successfulPayments,
+    revenueToday: computed.revenue,
     computedAt: now.toISOString(),
   });
 }

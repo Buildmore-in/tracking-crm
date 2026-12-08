@@ -29,7 +29,29 @@ import {
 } from "@/components/visitors/visitor-detail-drawer";
 
 interface DashboardSummary {
+  range?: string;
   activeVisitors: number;
+  uniqueVisitors: number;
+  newVisitors: number;
+  returningVisitors: number;
+  totalSessions: number;
+  avgSessionsPerVisitor: number;
+  totalPageViews: number;
+  pagesPerSession: number;
+  avgSessionDurationSec: number;
+  engagedVisitors: number;
+  engagementRate: number;
+  productViews: number;
+  addToCartEvents: number;
+  checkoutInitiations: number;
+  successfulPayments: number;
+  convertedVisitors: number;
+  conversionRate: number;
+  revenue: number;
+  abandonedCarts: number;
+  cartAbandonmentRate: number;
+  totalLogins: number;
+  uniqueLoggedInCustomers: number;
   visitorsToday: number;
   sessionsToday: number;
   pageViewsToday: number;
@@ -38,8 +60,21 @@ interface DashboardSummary {
   checkoutSessions: number;
   ordersToday: number;
   revenueToday: number;
-  conversionRate: number;
   computedAt: string;
+}
+
+const DATE_RANGES = [
+  { id: "today", label: "Today" },
+  { id: "yesterday", label: "Yesterday" },
+  { id: "7d", label: "Last 7 Days" },
+  { id: "30d", label: "Last 30 Days" },
+  { id: "all", label: "All Time" },
+];
+
+function formatAvgDuration(totalSec: number): string {
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
 }
 
 const FILTERS = [
@@ -66,6 +101,7 @@ export function LiveDashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [visitors, setVisitors] = useState<LiveVisitorRow[]>([]);
   const [filter, setFilter] = useState("all");
+  const [dateRange, setDateRange] = useState("today");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +115,7 @@ export function LiveDashboard() {
   const fetchData = useCallback(async () => {
     try {
       const [summaryRes, visitorsRes] = await Promise.all([
-        fetch("/api/analytics/summary"),
+        fetch(`/api/analytics/summary?range=${encodeURIComponent(dateRange)}`),
         fetch(`/api/visitors?filter=${encodeURIComponent(filter)}&limit=100`),
       ]);
       if (!summaryRes.ok || !visitorsRes.ok) {
@@ -97,7 +133,7 @@ export function LiveDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, dateRange]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -234,20 +270,30 @@ export function LiveDashboard() {
 
   const kpis = [
     { label: "Active Visitors", value: summary?.activeVisitors ?? 0, icon: Users, highlight: true },
-    { label: "Visitors Today", value: summary?.visitorsToday ?? 0, icon: Activity },
-    { label: "Sessions Today", value: summary?.sessionsToday ?? 0, icon: Activity },
-    { label: "Page Views Today", value: summary?.pageViewsToday ?? 0, icon: Eye },
-    { label: "Total Logins Today", value: summary?.totalLoginsToday ?? 0, icon: UserCheck },
-    { label: "Active Carts", value: summary?.activeCarts ?? 0, icon: ShoppingCart },
-    { label: "Checkout Sessions", value: summary?.checkoutSessions ?? 0, icon: CreditCard },
-    { label: "Orders Today", value: summary?.ordersToday ?? 0, icon: ShoppingBag },
+    { label: "Unique Visitors", value: summary?.uniqueVisitors ?? summary?.visitorsToday ?? 0, icon: Users },
+    { label: "New Visitors", value: summary?.newVisitors ?? 0, icon: Users },
+    { label: "Returning Visitors", value: summary?.returningVisitors ?? 0, icon: Users },
+    { label: "Total Sessions", value: summary?.totalSessions ?? summary?.sessionsToday ?? 0, icon: Activity },
+    { label: "Avg Sessions / Visitor", value: summary?.avgSessionsPerVisitor ?? 0, icon: Activity },
+    { label: "Total Page Views", value: summary?.totalPageViews ?? summary?.pageViewsToday ?? 0, icon: Eye },
+    { label: "Pages / Session", value: summary?.pagesPerSession ?? 0, icon: Eye },
+    { label: "Avg Session Duration", value: formatAvgDuration(summary?.avgSessionDurationSec ?? 0), icon: Activity },
+    { label: "Engaged Visitors", value: `${summary?.engagedVisitors ?? 0} (${summary?.engagementRate ?? 0}%)`, icon: TrendingUp },
+    { label: "Product Views", value: summary?.productViews ?? 0, icon: Eye },
+    { label: "Add-to-Cart Events", value: summary?.addToCartEvents ?? 0, icon: ShoppingCart },
+    { label: "Checkout Initiations", value: summary?.checkoutInitiations ?? 0, icon: CreditCard },
+    { label: "Successful Payments", value: summary?.successfulPayments ?? summary?.ordersToday ?? 0, icon: ShoppingBag },
     {
-      label: "Revenue Today",
-      value: `₹${(summary?.revenueToday ?? 0).toLocaleString("en-IN")}`,
+      label: "Verified Revenue",
+      value: `₹${(summary?.revenue ?? summary?.revenueToday ?? 0).toLocaleString("en-IN")}`,
       icon: IndianRupee,
       highlight: true,
     },
     { label: "Conversion Rate", value: `${summary?.conversionRate ?? 0}%`, icon: TrendingUp },
+    { label: "Active Carts", value: summary?.activeCarts ?? 0, icon: ShoppingCart },
+    { label: "Cart Abandonment", value: `${summary?.cartAbandonmentRate ?? 0}%`, icon: ShoppingCart },
+    { label: "Total Logins", value: summary?.totalLogins ?? summary?.totalLoginsToday ?? 0, icon: UserCheck },
+    { label: "Logged-in Customers", value: summary?.uniqueLoggedInCustomers ?? 0, icon: UserCheck },
   ];
 
   return (
@@ -256,10 +302,24 @@ export function LiveDashboard() {
         title="Dashboard"
         description="Customer behaviour overview and visitor activity on BuildMore.in."
         actions={
-          <Button variant="outline" size="sm" onClick={() => void fetchData()} className="gap-2">
-            <RefreshCw className="h-3.5 w-3.5" />
-            Sync Now
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={dateRange}
+              onChange={(e) => setDateRange(e.target.value)}
+              aria-label="Dashboard date range"
+              className="h-8 rounded-md border border-border bg-card px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {DATE_RANGES.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            <Button variant="outline" size="sm" onClick={() => void fetchData()} className="gap-2">
+              <RefreshCw className="h-3.5 w-3.5" />
+              Sync Now
+            </Button>
+          </div>
         }
       />
 
@@ -329,80 +389,80 @@ export function LiveDashboard() {
               </div>
               <div ref={tableScrollRef} onScroll={handleTableScroll} className="overflow-x-auto">
                 <table ref={tableRef} className="w-full min-w-[1040px] text-left text-xs">
-                <thead>
-                  <tr className="h-10 border-b border-border text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Visitor</th>
-                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Current Page</th>
-                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Activity</th>
-                    <th className="py-2 pr-3 font-medium whitespace-nowrap">Device</th>
-                    <th className="py-2 pr-3 font-medium whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px]">
-                      Source
-                    </th>
-                    <th className="py-2 pr-3 font-medium text-right whitespace-nowrap">Duration</th>
-                    <th className="py-2 pr-4 font-medium text-right whitespace-nowrap min-w-[130px]">
-                      Cart Value
-                    </th>
-                    <th className="py-2 font-medium text-right whitespace-nowrap min-w-[110px]">
-                      Last Activity
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {filteredVisitors.map((v) => (
-                    <tr
-                      key={v.session_id}
-                      onClick={() => setSelectedVisitor(v)}
-                      className="cursor-pointer hover:bg-secondary/40 transition-colors"
-                    >
-                      <td className="py-2.5 pr-3 min-w-[240px]">
-                        <VisitorIdentity
-                          visitorId={v.visitor_id}
-                          customerName={v.customer_name}
-                          customerEmail={v.customer_email}
-                          customerPhone={v.customer_phone}
-                          firebaseUid={v.firebase_uid}
-                          compact
-                        />
-                      </td>
-                      <td
-                        className="py-2.5 pr-3 max-w-[220px] truncate text-foreground"
-                        title={formatPageLabel(v.current_page)}
-                      >
-                        {formatPageLabel(v.current_page)}
-                      </td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap">
-                        <Badge variant="outline">
-                          {formatEventLabel(v.current_activity ?? "browsing", {
-                            pageUrl: v.current_page,
-                          })}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
-                        {v.device_type ?? "desktop"}
-                      </td>
-                      <td
-                        className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px] truncate"
-                        title={v.source ?? "direct"}
-                      >
-                        {formatSourceLabel(v.source)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
-                        {formatDuration(v.started_at, v.last_activity_at)}
-                      </td>
-                      <td className="py-2.5 pr-4 text-right tabular-nums font-medium text-primary whitespace-nowrap min-w-[130px]">
-                        ₹
-                        {v.cart_value.toLocaleString("en-IN", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </td>
-                      <td className="py-2.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">
-                        {new Date(v.last_activity_at).toLocaleTimeString()}
-                      </td>
+                  <thead>
+                    <tr className="h-10 border-b border-border text-muted-foreground">
+                      <th className="py-2 pr-3 font-medium whitespace-nowrap">Visitor</th>
+                      <th className="py-2 pr-3 font-medium whitespace-nowrap">Current Page</th>
+                      <th className="py-2 pr-3 font-medium whitespace-nowrap">Activity</th>
+                      <th className="py-2 pr-3 font-medium whitespace-nowrap">Device</th>
+                      <th className="py-2 pr-3 font-medium whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px]">
+                        Source
+                      </th>
+                      <th className="py-2 pr-3 font-medium text-right whitespace-nowrap">Duration</th>
+                      <th className="py-2 pr-4 font-medium text-right whitespace-nowrap min-w-[130px]">
+                        Cart Value
+                      </th>
+                      <th className="py-2 font-medium text-right whitespace-nowrap min-w-[110px]">
+                        Last Activity
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredVisitors.map((v) => (
+                      <tr
+                        key={v.session_id}
+                        onClick={() => setSelectedVisitor(v)}
+                        className="cursor-pointer hover:bg-secondary/40 transition-colors"
+                      >
+                        <td className="py-2.5 pr-3 min-w-[240px]">
+                          <VisitorIdentity
+                            visitorId={v.visitor_id}
+                            customerName={v.customer_name}
+                            customerEmail={v.customer_email}
+                            customerPhone={v.customer_phone}
+                            firebaseUid={v.firebase_uid}
+                            compact
+                          />
+                        </td>
+                        <td
+                          className="py-2.5 pr-3 max-w-[220px] truncate text-foreground"
+                          title={formatPageLabel(v.current_page)}
+                        >
+                          {formatPageLabel(v.current_page)}
+                        </td>
+                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                          <Badge variant="outline">
+                            {formatEventLabel(v.current_activity ?? "browsing", {
+                              pageUrl: v.current_page,
+                            })}
+                          </Badge>
+                        </td>
+                        <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
+                          {v.device_type ?? "desktop"}
+                        </td>
+                        <td
+                          className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap w-[220px] min-w-[220px] max-w-[220px] truncate"
+                          title={v.source ?? "direct"}
+                        >
+                          {formatSourceLabel(v.source)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                          {formatDuration(v.started_at, v.last_activity_at)}
+                        </td>
+                        <td className="py-2.5 pr-4 text-right tabular-nums font-medium text-primary whitespace-nowrap min-w-[130px]">
+                          ₹
+                          {v.cart_value.toLocaleString("en-IN", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </td>
+                        <td className="py-2.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                          {new Date(v.last_activity_at).toLocaleTimeString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

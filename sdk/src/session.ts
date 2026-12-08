@@ -26,6 +26,32 @@ const SESSION_KEY = "bm_crm_session_id";
 const SESSION_TS_KEY = "bm_crm_session_ts";
 const TRAFFIC_META_KEY = "bm_crm_traffic_meta";
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const VISITOR_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+
+function readCookie(name: string): string | null {
+  try {
+    if (typeof document === "undefined" || !document.cookie) return null;
+    const prefix = `${encodeURIComponent(name)}=`;
+    for (const part of document.cookie.split(";")) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      }
+    }
+  } catch {
+    // Ignore cookie read errors
+  }
+  return null;
+}
+
+function writeCookie(name: string, value: string, maxAgeSec: number): void {
+  try {
+    if (typeof document === "undefined") return;
+    document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSec}; SameSite=Lax`;
+  } catch {
+    // Ignore cookie write errors
+  }
+}
 
 const AD_INFRA_HOSTS = [
   "safeframe.googlesyndication.com",
@@ -52,10 +78,17 @@ export function generateId(prefix = "bm"): string {
 export function getOrCreateVisitorId(): string {
   try {
     if (typeof window !== "undefined") {
-      const existing = window.localStorage.getItem(VISITOR_KEY);
-      if (existing) return existing;
+      const fromStorage = window.localStorage.getItem(VISITOR_KEY);
+      const fromCookie = readCookie(VISITOR_KEY);
+      const existing = fromStorage || fromCookie;
+      if (existing) {
+        if (!fromStorage) window.localStorage.setItem(VISITOR_KEY, existing);
+        if (!fromCookie) writeCookie(VISITOR_KEY, existing, VISITOR_COOKIE_MAX_AGE);
+        return existing;
+      }
       const created = generateId("vis");
       window.localStorage.setItem(VISITOR_KEY, created);
+      writeCookie(VISITOR_KEY, created, VISITOR_COOKIE_MAX_AGE);
       return created;
     }
   } catch {
@@ -68,17 +101,27 @@ export function getOrCreateSessionId(): { sessionId: string; isNew: boolean } {
   try {
     if (typeof window !== "undefined") {
       const now = Date.now();
-      const existing = window.sessionStorage.getItem(SESSION_KEY);
-      const lastTs = Number(window.sessionStorage.getItem(SESSION_TS_KEY) ?? 0);
+      const existing =
+        window.sessionStorage.getItem(SESSION_KEY) || window.localStorage.getItem(SESSION_KEY);
+      const lastTs = Number(
+        window.sessionStorage.getItem(SESSION_TS_KEY) ??
+        window.localStorage.getItem(SESSION_TS_KEY) ??
+        0
+      );
 
       if (existing && now - lastTs < SESSION_TIMEOUT_MS) {
+        window.sessionStorage.setItem(SESSION_KEY, existing);
         window.sessionStorage.setItem(SESSION_TS_KEY, String(now));
+        window.localStorage.setItem(SESSION_KEY, existing);
+        window.localStorage.setItem(SESSION_TS_KEY, String(now));
         return { sessionId: existing, isNew: false };
       }
 
       const created = generateId("ses");
       window.sessionStorage.setItem(SESSION_KEY, created);
       window.sessionStorage.setItem(SESSION_TS_KEY, String(now));
+      window.localStorage.setItem(SESSION_KEY, created);
+      window.localStorage.setItem(SESSION_TS_KEY, String(now));
       return { sessionId: created, isNew: true };
     }
   } catch {
@@ -93,6 +136,8 @@ export function resetSessionStorage(): void {
       window.sessionStorage.removeItem(SESSION_KEY);
       window.sessionStorage.removeItem(SESSION_TS_KEY);
       window.sessionStorage.removeItem(TRAFFIC_META_KEY);
+      window.localStorage.removeItem(SESSION_KEY);
+      window.localStorage.removeItem(SESSION_TS_KEY);
     }
   } catch {
     // Ignore

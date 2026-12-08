@@ -61,13 +61,13 @@ class BuildmoreAnalyticsClient {
 
       if (this.consent === "granted") {
         if (sessionInfo.isNew) {
-          this.enqueueEvent(
-            createBehaviourEvent({
-              visitorId: this.visitorId,
-              sessionId: this.sessionId,
-              eventName: "session_started",
-            })
-          );
+          const startEvt = createBehaviourEvent({
+            visitorId: this.visitorId,
+            sessionId: this.sessionId,
+            eventName: "session_started",
+          });
+          startEvt.event_id = `evt_ses_start_${this.sessionId}`;
+          this.enqueueEvent(startEvt);
         }
         this.page();
       }

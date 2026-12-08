@@ -45,15 +45,23 @@ export async function POST(request: Request) {
   const supabase = createSupabaseAdminClient();
   const now = new Date().toISOString();
 
+  // Sort events chronologically so out-of-order payloads still produce accurate entry/exit & timestamps
+  const orderedEvents = [...events].sort((a, b) => {
+    const ta = a.occurred_at ? new Date(a.occurred_at).getTime() : 0;
+    const tb = b.occurred_at ? new Date(b.occurred_at).getTime() : 0;
+    return ta - tb;
+  });
+
   // Ensure visitor profile and session exist for each distinct visitor/session in the batch
   const seenSessions = new Set<string>();
   const visitorCustomerMap = new Map<string, string | null>();
 
-  for (const evt of events) {
+  for (const evt of orderedEvents) {
     if (!visitorCustomerMap.has(evt.visitor_id)) {
       const profile = await ensureVisitorProfile(
         evt.visitor_id,
-        session?.consent_status ?? "granted"
+        session?.consent_status ?? "granted",
+        evt.occurred_at ?? now
       );
       visitorCustomerMap.set(evt.visitor_id, profile.firebase_uid);
     }
@@ -61,13 +69,17 @@ export async function POST(request: Request) {
     const sessionKey = `${evt.visitor_id}:${evt.session_id}`;
     if (!seenSessions.has(sessionKey)) {
       seenSessions.add(sessionKey);
+      const sessEvents = orderedEvents.filter((e) => e.session_id === evt.session_id);
+      const firstSessEvt = sessEvents[0] ?? evt;
+      const lastSessEvt = sessEvents[sessEvents.length - 1] ?? evt;
+
       await ensureSessionAndJourney({
         visitor_id: evt.visitor_id,
         session_id: evt.session_id,
         customer_id: visitorCustomerMap.get(evt.visitor_id) ?? null,
-        entry_page: session?.entry_page ?? evt.page_url,
-        current_page: evt.page_url,
-        current_activity: evt.event_name,
+        entry_page: session?.entry_page ?? firstSessEvt.page_url,
+        current_page: lastSessEvt.page_url,
+        current_activity: lastSessEvt.event_name,
         referrer: session?.referrer,
         source: session?.source,
         medium: session?.medium,
@@ -76,6 +88,8 @@ export async function POST(request: Request) {
         browser: session?.browser,
         operating_system: session?.operating_system,
         consent_status: session?.consent_status ?? "granted",
+        started_at: firstSessEvt.occurred_at ?? now,
+        last_activity_at: lastSessEvt.occurred_at ?? now,
       });
     }
   }
@@ -123,18 +137,32 @@ export async function POST(request: Request) {
   }
 
   for (const [sessionId, count] of insertedCountBySession.entries()) {
-    const sessionEvents = events.filter((e) => e.session_id === sessionId);
+    const sessionEvents = orderedEvents.filter((e) => e.session_id === sessionId);
     const lastEvt = sessionEvents[sessionEvents.length - 1];
     const endedEvt = [...sessionEvents].reverse().find((e) => e.event_name === "session_ended");
-    const { data: journey } = await supabase
-      .from("customer_journeys")
-      .select("total_events, created_at")
-      .eq("session_id", sessionId)
-      .maybeSingle();
+    const [{ data: journey }, { data: sessRow }] = await Promise.all([
+      supabase
+        .from("customer_journeys")
+        .select("total_events, session_duration, created_at")
+        .eq("session_id", sessionId)
+        .maybeSingle(),
+      supabase
+        .from("visitor_sessions")
+        .select("started_at, last_activity_at")
+        .eq("session_id", sessionId)
+        .maybeSingle(),
+    ]);
 
-    const durationSec = journey?.created_at
-      ? Math.max(0, Math.floor((Date.now() - new Date(journey.created_at).getTime()) / 1000))
-      : 0;
+    const startMs = sessRow?.started_at
+      ? new Date(sessRow.started_at).getTime()
+      : journey?.created_at
+        ? new Date(journey.created_at).getTime()
+        : Date.now();
+    const endMs = sessRow?.last_activity_at
+      ? new Date(sessRow.last_activity_at).getTime()
+      : Date.now();
+    const computedDuration = Math.max(0, Math.floor((endMs - startMs) / 1000));
+    const durationSec = Math.max(journey?.session_duration ?? 0, computedDuration);
 
     await supabase
       .from("customer_journeys")
