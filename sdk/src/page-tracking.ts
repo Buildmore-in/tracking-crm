@@ -1,6 +1,7 @@
 export interface PageTrackerCallbacks {
   onPageView: (currentUrl: string, previousUrl?: string) => void;
   onScrollMilestone: (depth: number) => void;
+  onHeartbeat?: () => void;
   onSessionEnd: () => void;
 }
 
@@ -73,15 +74,45 @@ export function attachPageTracking(callbacks: PageTrackerCallbacks): () => void 
     }
   };
 
+  const handleVisibilityChange = () => {
+    try {
+      if (document.visibilityState === "hidden") {
+        callbacks.onHeartbeat?.();
+      }
+    } catch {
+      // Never throw
+    }
+  };
+
+  const heartbeatTimer =
+    typeof setInterval !== "undefined"
+      ? setInterval(() => {
+          try {
+            if (typeof document === "undefined" || document.visibilityState === "visible") {
+              callbacks.onHeartbeat?.();
+            }
+          } catch {
+            // Never throw
+          }
+        }, 25_000)
+      : null;
+
   window.addEventListener("popstate", handleRouteChange);
   window.addEventListener("scroll", handleScroll, { passive: true });
   window.addEventListener("pagehide", handlePageHide);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+  }
 
   return () => {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
     window.history.pushState = originalPushState;
     window.history.replaceState = originalReplaceState;
     window.removeEventListener("popstate", handleRouteChange);
     window.removeEventListener("scroll", handleScroll);
     window.removeEventListener("pagehide", handlePageHide);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    }
   };
 }

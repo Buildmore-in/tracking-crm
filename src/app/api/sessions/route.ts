@@ -7,6 +7,7 @@ import {
   guardIngestionRequest,
 } from "@/lib/analytics/ingestion";
 import { sessionInputSchema } from "@/lib/validation/schemas";
+import { calculateSessionDurationSeconds, sanitizeEventTimestamp } from "@/lib/analytics/duration";
 
 export async function OPTIONS(request: Request) {
   return corsPreflightResponse(request);
@@ -42,11 +43,36 @@ export async function POST(request: Request) {
   }
 
   const data = parsed.data;
-  const profile = await ensureVisitorProfile(data.visitor_id, data.consent_status);
+  const now = new Date().toISOString();
+  const safeActivityAt = sanitizeEventTimestamp(data.last_activity_at, now);
+  const profile = await ensureVisitorProfile(data.visitor_id, data.consent_status, safeActivityAt);
   await ensureSessionAndJourney({
     ...data,
+    last_activity_at: safeActivityAt,
     customer_id: profile.firebase_uid,
   });
+
+  // Keep customer_journeys.session_duration updated on active-time heartbeats
+  const supabase = createSupabaseAdminClient();
+  const { data: sessRow } = await supabase
+    .from("visitor_sessions")
+    .select("started_at, last_activity_at, ended_at")
+    .eq("session_id", data.session_id)
+    .maybeSingle();
+
+  if (sessRow) {
+    const dur = calculateSessionDurationSeconds({
+      startedAt: sessRow.started_at,
+      lastActivityAt: sessRow.last_activity_at,
+      endedAt: sessRow.ended_at,
+    });
+    if (dur !== null) {
+      await supabase
+        .from("customer_journeys")
+        .update({ session_duration: dur, updated_at: now })
+        .eq("session_id", data.session_id);
+    }
+  }
 
   return NextResponse.json({ ok: true, session_id: data.session_id }, { headers: guard.corsHeaders });
 }

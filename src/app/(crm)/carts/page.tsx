@@ -21,6 +21,23 @@ import { EmptyState, LoadingSkeleton } from "@/components/ui/states";
 import { VisitorIdentity } from "@/components/visitors/visitor-identity";
 import type { CartSnapshot } from "@/types";
 
+interface CartProductStat {
+  product_id: string;
+  product_name: string;
+  category: string;
+  brand: string;
+  cartCount: number;
+  totalQuantity: number;
+  totalValue: number;
+}
+
+interface EnrichedCartSnapshot extends CartSnapshot {
+  customer_name?: string | null;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  firebase_uid?: string | null;
+}
+
 interface CartAnalyticsResponse {
   abandonmentWindowMinutes: number;
   cartMetrics: {
@@ -34,7 +51,8 @@ interface CartAnalyticsResponse {
     productsRemoved: number;
     cartUpdates: number;
   };
-  recentCarts: CartSnapshot[];
+  topCartProducts?: CartProductStat[];
+  recentCarts: EnrichedCartSnapshot[];
 }
 
 const BAR_COLORS = ["#10b981", "#f59e0b", "#38bdf8", "#ff7518", "#a78bfa"];
@@ -175,6 +193,56 @@ export default function CartsPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Products in Carts ({data?.topCartProducts?.length ?? 0})</CardTitle>
+          <CardDescription>
+            Actual products recorded in active, abandoned, and converted customer carts.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <LoadingSkeleton rows={5} />
+          ) : !data?.topCartProducts?.length ? (
+            <EmptyState
+              title="No cart products recorded"
+              description="Products added to customer carts will appear here."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="h-10 border-b border-border text-muted-foreground">
+                    <th className="py-2 pr-3 font-medium">Product</th>
+                    <th className="py-2 pr-3 font-medium">Category</th>
+                    <th className="py-2 pr-3 font-medium">Brand</th>
+                    <th className="py-2 pr-3 font-medium text-right">Carts</th>
+                    <th className="py-2 pr-3 font-medium text-right">Qty</th>
+                    <th className="py-2 font-medium text-right">Total Value</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {data.topCartProducts.map((p) => (
+                    <tr key={p.product_id} className="h-12 hover:bg-secondary/30 transition-colors">
+                      <td className="py-2.5 pr-3 font-medium max-w-[260px] truncate" title={p.product_name}>
+                        {p.product_name}
+                      </td>
+                      <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">{p.category}</td>
+                      <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">{p.brand}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{p.cartCount}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{p.totalQuantity}</td>
+                      <td className="py-2.5 text-right tabular-nums text-primary font-medium whitespace-nowrap">
+                        ₹{Number(p.totalValue).toLocaleString("en-IN")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Recent Cart Snapshots ({data?.recentCarts?.length ?? 0})</CardTitle>
         </CardHeader>
         <CardContent>
@@ -205,7 +273,14 @@ export default function CartsPage() {
                         {c.cart_id}
                       </td>
                       <td className="py-2.5 pr-3 min-w-[240px]">
-                        <VisitorIdentity visitorId={c.visitor_id} compact />
+                        <VisitorIdentity
+                          visitorId={c.visitor_id}
+                          customerName={c.customer_name}
+                          customerEmail={c.customer_email}
+                          customerPhone={c.customer_phone}
+                          firebaseUid={c.firebase_uid}
+                          compact
+                        />
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.item_count}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-primary font-medium whitespace-nowrap">

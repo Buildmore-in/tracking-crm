@@ -120,20 +120,23 @@ export async function GET(request: Request) {
     )
   ).size;
 
-  return NextResponse.json({
-    range,
-    activeVisitors,
-    activeCarts: activeCartsRes.count ?? 0,
-    checkoutSessions: checkoutSessionsRes.count ?? 0,
-    // Detailed date-ranged metrics
-    ...computed,
-    // Backward-compatible aliases for existing consumers
-    visitorsToday: computed.uniqueVisitors,
-    sessionsToday: computed.totalSessions,
-    pageViewsToday: computed.totalPageViews,
-    totalLoginsToday: computed.totalLogins,
-    ordersToday: computed.successfulPayments,
-    revenueToday: computed.revenue,
-    computedAt: now.toISOString(),
-  });
+  return NextResponse.json(
+    {
+      range,
+      activeVisitors,
+      activeCarts: activeCartsRes.count ?? 0,
+      checkoutSessions: checkoutSessionsRes.count ?? 0,
+      // Detailed date-ranged metrics
+      ...computed,
+      // Backward-compatible aliases for existing consumers
+      visitorsToday: computed.uniqueVisitors,
+      sessionsToday: computed.totalSessions,
+      pageViewsToday: computed.totalPageViews,
+      totalLoginsToday: computed.totalLogins,
+      ordersToday: computed.successfulPayments,
+      revenueToday: computed.revenue,
+      computedAt: now.toISOString(),
+    },
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }

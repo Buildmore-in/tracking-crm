@@ -79,7 +79,11 @@ class BuildmoreAnalyticsClient {
         onScrollMilestone: (depth) => {
           this.track("scroll_depth", { depth_percent: depth });
         },
+        onHeartbeat: () => {
+          this.sendSessionHeartbeat();
+        },
         onSessionEnd: () => {
+          this.sendSessionHeartbeat(true);
           this.enqueueEvent(
             createBehaviourEvent({
               visitorId: this.visitorId,
@@ -319,6 +323,27 @@ class BuildmoreAnalyticsClient {
     this.cleanupPageTracking?.();
     this.cleanupReplayTracking?.();
     this.initialized = false;
+  }
+
+  private sendSessionHeartbeat(useBeacon = false): void {
+    try {
+      if (!this.initialized || !this.transport || this.consent !== "granted") return;
+      const currentPage =
+        typeof window !== "undefined" ? window.location.pathname + window.location.search : undefined;
+      this.transport.sendBeaconOrFetch(
+        "/sessions",
+        {
+          visitor_id: this.visitorId,
+          session_id: this.sessionId,
+          current_page: currentPage,
+          last_activity_at: new Date().toISOString(),
+          consent_status: this.consent,
+        },
+        useBeacon
+      );
+    } catch {
+      // Ignore
+    }
   }
 
   private sendCheckoutUpdate(input: CheckoutStepInput): void {

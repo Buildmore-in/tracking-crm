@@ -104,5 +104,8 @@ export async function GET(request: Request) {
     enriched = enriched.filter((v) => v.converted);
   }
 
-  return NextResponse.json({ visitors: enriched });
+  return NextResponse.json(
+    { visitors: enriched },
+    { headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
 }

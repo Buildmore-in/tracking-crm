@@ -98,6 +98,8 @@ export function LiveDashboard() {
   const [dateRange, setDateRange] = useState("today");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedVisitor, setSelectedVisitor] = useState<LiveVisitorRow | null>(null);
   const topScrollRef = useRef<HTMLDivElement | null>(null);
@@ -106,11 +108,19 @@ export function LiveDashboard() {
   const syncSourceRef = useRef<"top" | "bottom" | null>(null);
   const [tableScrollWidth, setTableScrollWidth] = useState<number>(1040);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (isManualSync = false) => {
+    if (isManualSync) {
+      setSyncing(true);
+    }
     try {
+      const ts = Date.now();
       const [summaryRes, visitorsRes] = await Promise.all([
-        fetch(`/api/analytics/summary?range=${encodeURIComponent(dateRange)}`),
-        fetch(`/api/visitors?filter=${encodeURIComponent(filter)}&limit=100`),
+        fetch(`/api/analytics/summary?range=${encodeURIComponent(dateRange)}&_t=${ts}`, {
+          cache: "no-store",
+        }),
+        fetch(`/api/visitors?filter=${encodeURIComponent(filter)}&limit=100&_t=${ts}`, {
+          cache: "no-store",
+        }),
       ]);
       if (!summaryRes.ok || !visitorsRes.ok) {
         const errPayload = await summaryRes.json().catch(() => ({}));
@@ -121,11 +131,15 @@ export function LiveDashboard() {
       const visitorsData = await visitorsRes.json();
       setSummary(summaryData);
       setVisitors(visitorsData.visitors ?? []);
+      setLastSyncedAt(new Date().toLocaleTimeString());
       setError(null);
     } catch {
       setError("Network error loading dashboard data.");
     } finally {
       setLoading(false);
+      if (isManualSync) {
+        setSyncing(false);
+      }
     }
   }, [filter, dateRange]);
 
@@ -309,9 +323,20 @@ export function LiveDashboard() {
                 </option>
               ))}
             </select>
-            <Button variant="outline" size="sm" onClick={() => void fetchData()} className="gap-2">
-              <RefreshCw className="h-3.5 w-3.5" />
-              Sync Now
+            {lastSyncedAt && (
+              <span className="text-[11px] text-muted-foreground tabular-nums hidden sm:inline">
+                Synced {lastSyncedAt}
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={syncing}
+              onClick={() => void fetchData(true)}
+              className="gap-2"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Syncing..." : "Sync Now"}
             </Button>
           </div>
         }
